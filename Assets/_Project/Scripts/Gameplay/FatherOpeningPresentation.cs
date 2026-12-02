@@ -20,6 +20,7 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     [SerializeField] private Transform rightSinkDoor;
     [SerializeField] private Transform repairWrench;
     [SerializeField] private Transform pipeFitting;
+    [SerializeField] private Transform[] drainNuts = System.Array.Empty<Transform>();
     [SerializeField] private Sprite ghostSprite;
     [SerializeField] private Material drinkPropMaterial;
     [SerializeField] private Transform fridgeVodkaBottle;
@@ -33,6 +34,8 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
 
     internal Transform CouchShot => couchShot;
     internal Transform SinkRepairShot => sinkRepairShot;
+    internal bool HasSinkNuts => repairWrench != null && pipeFitting != null &&
+        drainNuts.Length == 3 && System.Array.TrueForAll(drainNuts, nut => nut != null);
     internal DialogueData FirstRepairReaction => firstRepairReaction;
     internal DialogueData BeforeShot => beforeShot;
     internal DialogueData GhostArrival => ghostArrival;
@@ -47,6 +50,10 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     private GameObject ghost;
     private GameObject couch;
     private GameObject sinkWater;
+    private Pose[] drainNutRest;
+    private Transform dinnerPreview;
+    private Transform soupKnob;
+    private Transform toastKnob;
     private Renderer sinkPuddle;
     private bool sinkPowered = true;
     private Quaternion leftDoorClosed;
@@ -135,8 +142,8 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     internal IEnumerator PourAndDrink(Transform view)
     {
         if (bottle == null || cup == null) yield break;
-        drinkLevel = Cylinder(view, "Vodka in Cup", cup.localPosition + Vector3.up * .05f,
-            new Vector3(.065f, .001f, .065f), new Color(.75f, .83f, .86f));
+        drinkLevel = Cylinder(view, "Vodka in Cup", cup.localPosition + Vector3.up * .028f,
+            new Vector3(.052f, .001f, .052f), new Color(.75f, .83f, .86f));
         drinkLevel.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
         drinkLevel.gameObject.SetActive(false);
         Vector3 bottleRest = bottle.localPosition;
@@ -241,26 +248,36 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         sinkWater = null;
     }
 
-    internal void ApplySinkResult(FatherSinkRepair.RepairResult result)
+    internal void PreviewSinkWater(FatherSinkRepair.RepairResult result)
     {
-        if (result == FatherSinkRepair.RepairResult.BarelyDrains && sinkWater != null)
-        {
-            sinkWater.transform.localPosition = Vector3.forward * .13f;
-            sinkWater.transform.localScale = new Vector3(.85f, .77f, 1f);
-        }
-        else
+        bool staysFull = result == FatherSinkRepair.RepairResult.Unfinished;
+        bool trickles = result == FatherSinkRepair.RepairResult.BarelyDrains;
+        if (!staysFull && !trickles)
         {
             DrainSink();
+            return;
         }
 
-        if (waterMark == null || (result != FatherSinkRepair.RepairResult.Leaking &&
-            result != FatherSinkRepair.RepairResult.BarelyDrains)) return;
+        ShowCloggedSink();
+        if (sinkWater == null) return;
+        sinkWater.transform.localPosition = trickles ? Vector3.forward * .13f : Vector3.zero;
+        sinkWater.transform.localScale = trickles ? new Vector3(.85f, .77f, 1f) : Vector3.one;
+        ApplyWaterLighting(sinkWater.GetComponent<Renderer>());
+    }
+
+    internal void ApplySinkResult(FatherSinkRepair.RepairResult result)
+    {
+        PreviewSinkWater(result);
+        if (result == FatherSinkRepair.RepairResult.FixedAndDishes)
+            ShowCleanDishes();
+
+        if (waterMark == null || result != FatherSinkRepair.RepairResult.Leaking) return;
 
         Vector3 inFront = waterMark.position + waterMark.up * .74f;
         if (!Physics.Raycast(inFront, Vector3.down, out RaycastHit floor, 2f,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
 
-        float width = result == FatherSinkRepair.RepairResult.Leaking ? .36f : .54f;
+        const float width = .36f;
         Transform puddle = PlaceProp(PrimitiveType.Quad, waterMark, "Sink Leak Puddle", Vector3.zero,
             Vector3.one, new Color(.22f, .39f, .41f));
         puddle.SetPositionAndRotation(floor.point + floor.normal * .006f,
@@ -269,6 +286,20 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         sinkPuddle = puddle.GetComponent<Renderer>();
         if (sinkWaterMaterial != null) sinkPuddle.sharedMaterial = sinkWaterMaterial;
         ApplyWaterLighting(sinkPuddle);
+    }
+
+    internal void ShowCleanDishes()
+    {
+        if (waterMark == null) return;
+        Vector3 besideBasin = waterMark.position + new Vector3(-.72f, .4f, .04f);
+        if (!Physics.Raycast(besideBasin, Vector3.down, out RaycastHit counter, .65f,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+        for (int i = 0; i < 3; i++)
+        {
+            Transform plate = Cylinder(transform, "Clean plate", Vector3.zero, new Vector3(.21f, .007f, .21f),
+                new Color(.70f, .68f, .60f));
+            plate.position = counter.point + Vector3.up * (.009f + i * .013f);
+        }
     }
 
     internal void SetSinkLighting(bool powered)
@@ -292,9 +323,7 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     internal IEnumerator OpenSinkDoors()
     {
         if (leftSinkDoor == null || rightSinkDoor == null) yield break;
-        leftDoorClosed = leftSinkDoor.localRotation;
-        rightDoorClosed = rightSinkDoor.localRotation;
-        sinkDoorsMoved = true;
+        RememberSinkDoorPose();
         Vector3 leftHinge = leftSinkDoor.parent.InverseTransformDirection(Vector3.up);
         Vector3 rightHinge = rightSinkDoor.parent.InverseTransformDirection(Vector3.up);
         const float duration = .65f;
@@ -309,6 +338,130 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         rightSinkDoor.localRotation = Quaternion.AngleAxis(98f, rightHinge) * rightDoorClosed;
     }
 
+    private void RememberSinkDoorPose()
+    {
+        if (sinkDoorsMoved) return;
+        leftDoorClosed = leftSinkDoor.localRotation;
+        rightDoorClosed = rightSinkDoor.localRotation;
+        sinkDoorsMoved = true;
+    }
+
+    internal void BeginSinkPuzzle()
+    {
+        if (leftSinkDoor != null && rightSinkDoor != null)
+        {
+            RememberSinkDoorPose();
+            leftSinkDoor.localRotation = Quaternion.AngleAxis(-98f,
+                leftSinkDoor.parent.InverseTransformDirection(Vector3.up)) * leftDoorClosed;
+            rightSinkDoor.localRotation = Quaternion.AngleAxis(98f,
+                rightSinkDoor.parent.InverseTransformDirection(Vector3.up)) * rightDoorClosed;
+        }
+
+        RememberWrenchPose();
+        bool rememberNutPoses = drainNutRest == null;
+        if (rememberNutPoses) drainNutRest = new Pose[drainNuts.Length];
+        for (int i = 0; i < drainNuts.Length; i++)
+        {
+            Transform nut = drainNuts[i];
+            if (rememberNutPoses) drainNutRest[i] = new Pose(nut.localPosition, nut.localRotation);
+            SetSinkNutSeat(i, 1f);
+        }
+    }
+
+    internal void FrameSinkNut(Transform view, int index)
+    {
+        if (view == null || sinkRepairShot == null) return;
+        if (index != drainNuts.Length - 1)
+        {
+            view.SetPositionAndRotation(sinkRepairShot.position, sinkRepairShot.rotation);
+            return;
+        }
+
+        Vector3 position = sinkRepairShot.position + sinkRepairShot.right * .45f +
+            sinkRepairShot.forward * .50f - Vector3.up * .05f;
+        Vector3 lookAt = drainNuts[index].position + Vector3.up * .13f;
+        view.SetPositionAndRotation(position, Quaternion.LookRotation(lookAt - position));
+    }
+
+    internal void SetSinkNutSeat(int index, float seated)
+    {
+        Transform nut = drainNuts[index];
+        Pose rest = drainNutRest[index];
+        float loose = 1f - seated;
+        nut.SetLocalPositionAndRotation(rest.position - rest.rotation * Vector3.up * (.11f * loose) +
+            nut.parent.InverseTransformVector(Vector3.right * (.12f * loose * loose)),
+            rest.rotation * Quaternion.Euler(0f, -72f * loose, 0f));
+    }
+
+    internal void PositionSinkWrench(int index, float angle)
+    {
+        Pose fitted = WrenchAtFitting(angle, drainNuts[index]);
+        repairWrench.SetPositionAndRotation(fitted.position, fitted.rotation);
+    }
+
+    internal void EndSinkPuzzle(bool keepRepair)
+    {
+        CloseSinkDoors();
+        RestoreWrench();
+        if (drainNutRest != null && !keepRepair)
+        {
+            for (int i = 0; i < drainNuts.Length; i++)
+                if (drainNuts[i] != null)
+                    drainNuts[i].SetLocalPositionAndRotation(drainNutRest[i].position, drainNutRest[i].rotation);
+        }
+    }
+
+    internal void BeginDinnerPuzzle(Bounds stove)
+    {
+        if (stove.size == Vector3.zero) return;
+        dinnerPreview = new GameObject("Stove Controls Preview").transform;
+        dinnerPreview.SetParent(transform, false);
+        dinnerPreview.position = new Vector3(stove.center.x, stove.max.y - .11f, stove.max.z + .015f);
+        Color knobColor = new Color(.15f, .14f, .12f);
+        float knobOffset = Mathf.Min(.25f, stove.extents.x * .45f);
+        soupKnob = PlaceProp(PrimitiveType.Cube, dinnerPreview, "Soup knob", new Vector3(-knobOffset, 0f, 0f),
+            new Vector3(.075f, .025f, .036f), knobColor);
+        toastKnob = PlaceProp(PrimitiveType.Cube, dinnerPreview, "Toast knob", new Vector3(knobOffset, 0f, 0f),
+            new Vector3(.075f, .025f, .036f), knobColor);
+    }
+
+    internal void SetDinnerKnobs(int soupHeat, bool toastOn)
+    {
+        if (soupKnob != null) soupKnob.localRotation = Quaternion.Euler(0f, 0f, -32f * soupHeat);
+        if (toastKnob != null) toastKnob.localRotation = Quaternion.Euler(0f, 0f, toastOn ? -52f : 0f);
+    }
+
+    internal void EndDinnerPuzzle()
+    {
+        if (dinnerPreview == null) return;
+        dinnerPreview.gameObject.SetActive(false);
+        Destroy(dinnerPreview.gameObject);
+        dinnerPreview = soupKnob = toastKnob = null;
+    }
+
+    internal void ServeDinner(Renderer table, FatherSinkRepair.RepairResult result)
+    {
+        if (table == null) return;
+        Bounds bounds = table.bounds;
+        Transform place = new GameObject("Served Dinner").transform;
+        place.SetParent(transform, false);
+        place.position = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
+        Color ceramic = new Color(.68f, .65f, .56f);
+        bool leftovers = result == FatherSinkRepair.RepairResult.DinnerLeftovers;
+        bool scorched = result == FatherSinkRepair.RepairResult.DinnerScorched;
+        Cylinder(place, "Dish", Vector3.up * .016f, new Vector3(.29f, .015f, .29f), ceramic);
+        Cylinder(place, leftovers ? "Leftover portion" : "Soup",
+            Vector3.up * .038f, new Vector3(leftovers ? .11f : .235f, .016f, leftovers ? .11f : .235f),
+            scorched ? new Color(.21f, .13f, .085f) : new Color(.57f, .28f, .12f));
+        if (result == FatherSinkRepair.RepairResult.Fixed)
+        {
+            Cylinder(place, "Side plate", new Vector3(.25f, .012f, 0f), new Vector3(.20f, .011f, .20f), ceramic);
+            PlaceProp(PrimitiveType.Cube, place, "Toast", new Vector3(.25f, .035f, 0f),
+                new Vector3(.12f, .02f, .105f), new Color(.67f, .39f, .16f))
+                .localRotation = Quaternion.Euler(0f, 24f, 0f);
+        }
+    }
+
     internal void CloseSinkDoors()
     {
         if (!sinkDoorsMoved) return;
@@ -321,10 +474,7 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     {
         if (repairWrench == null || pipeFitting == null) yield break;
 
-        wrenchOnShelf = new Pose(repairWrench.localPosition, repairWrench.localRotation);
-        Quaternion upright = Quaternion.LookRotation(repairWrench.forward, Vector3.up);
-        wrenchSideRotation = Quaternion.Inverse(upright) * repairWrench.rotation;
-        wrenchLifted = true;
+        RememberWrenchPose();
         Pose fitted = WrenchAtFitting(0f);
         var lifted = new Pose(repairWrench.position + Vector3.up * .32f - sinkRepairShot.forward * .12f,
             Quaternion.Slerp(repairWrench.rotation, fitted.rotation, .45f));
@@ -381,13 +531,26 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         repairWrench.SetPositionAndRotation(end.position, end.rotation);
     }
 
-    private Pose WrenchAtFitting(float angle)
+    private Pose WrenchAtFitting(float angle, Transform nut = null)
     {
-        // The wrench model's origin is on the handle. Keep its jaw centered on the pipe during the turn.
-        Quaternion rotation = pipeFitting.rotation *
+        // The model's origin is on the handle. Keep the jaws centered on the nut during the turn.
+        if (nut == null && HasSinkNuts) nut = drainNuts[0];
+        Quaternion tilt = nut == null ? Quaternion.identity : Quaternion.FromToRotation(Vector3.up, nut.up);
+        Quaternion rotation = tilt * pipeFitting.rotation *
             Quaternion.Euler(-angle * .3f, angle, 0f) * wrenchSideRotation;
-        Vector3 jawFromOrigin = Vector3.Scale(new Vector3(0f, .025f, .189f), repairWrench.lossyScale);
-        return new Pose(pipeFitting.position - rotation * jawFromOrigin, rotation);
+        Vector3 jawCenter = nut == null ? new Vector3(0f, .025f, .189f) : new Vector3(0f, -.005f, .225f);
+        Vector3 jawFromOrigin = Vector3.Scale(jawCenter, repairWrench.lossyScale);
+        Vector3 anchor = nut != null ? nut.position : pipeFitting.position;
+        return new Pose(anchor - rotation * jawFromOrigin, rotation);
+    }
+
+    private void RememberWrenchPose()
+    {
+        if (wrenchLifted) return;
+        wrenchOnShelf = new Pose(repairWrench.localPosition, repairWrench.localRotation);
+        Quaternion upright = Quaternion.LookRotation(repairWrench.forward, Vector3.up);
+        wrenchSideRotation = Quaternion.Inverse(upright) * repairWrench.rotation;
+        wrenchLifted = true;
     }
 
     private void RestoreWrench()

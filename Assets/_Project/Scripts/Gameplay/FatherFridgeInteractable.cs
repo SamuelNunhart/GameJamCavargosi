@@ -24,6 +24,7 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
     [SerializeField] private Collider doorPickupTarget;
     [SerializeField] private Collider freezerDoorTarget;
     [SerializeField] private FatherTaskNote taskNote;
+    [SerializeField] private Light interiorLight;
     [SerializeField] private float doorOpenAngle = 85f;
     public bool HasTakenBeer { get; private set; }
     public int BeersDrunk { get; private set; }
@@ -32,6 +33,8 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
     private float feedbackUntil;
     private Coroutine pickupSequence;
     private Quaternion doorClosedRotation;
+    private bool doorIsOpen;
+    private bool kitchenPowered = true;
 
 #if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
     private int openingBottlesTaken;
@@ -156,6 +159,7 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
         if (fridgeDoor != null)
         {
             doorClosedRotation = fridgeDoor.localRotation;
+            SetDoorOpen(true);
             openRotation = doorClosedRotation * Quaternion.AngleAxis(doorOpenAngle, Vector3.forward);
             yield return AnimateDoor(doorClosedRotation, openRotation, 0.55f, stepTime);
             yield return WaitForPickupBeat(0.3f, stepTime);
@@ -175,7 +179,11 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
             if (beforeDrink == null) FinishDrink();
         }
 
-        if (fridgeDoor != null) yield return AnimateDoor(openRotation, doorClosedRotation, 0.6f, stepTime);
+        if (fridgeDoor != null)
+        {
+            yield return AnimateDoor(openRotation, doorClosedRotation, 0.6f, stepTime);
+            SetDoorOpen(false);
+        }
 
         if (tookDrink && beforeDrink != null)
         {
@@ -231,6 +239,18 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
         feedbackUntil = 0f;
     }
 
+    internal void SetKitchenPower(bool powered)
+    {
+        kitchenPowered = powered;
+        SetDoorOpen(doorIsOpen);
+    }
+
+    private void SetDoorOpen(bool open)
+    {
+        doorIsOpen = open;
+        if (interiorLight != null) interiorLight.enabled = open && kitchenPowered;
+    }
+
     private void CancelPickup()
     {
         if (pickupSequence != null)
@@ -239,6 +259,7 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
             pickupSequence = null;
             if (fridgeDoor != null) fridgeDoor.localRotation = doorClosedRotation;
         }
+        SetDoorOpen(false);
     }
 
     private void OnDisable()

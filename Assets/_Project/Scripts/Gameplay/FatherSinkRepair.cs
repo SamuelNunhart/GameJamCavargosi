@@ -1,16 +1,22 @@
 using System;
+using System.Collections.Generic;
 #if UNITY_EDITOR
 using System.Collections;
 #endif
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
+using Circuit = FatherPowerPuzzle.Circuit;
 
-/// <summary>Runs Father's timing minigame at each configured job station.</summary>
+/// <summary>Runs Father's minigames and tracks the completed jobs.</summary>
 public sealed class FatherSinkRepair : MonoBehaviour
 {
-    public enum RepairResult { Unfinished, Fixed, SlowDrip, Leaking, FixedAndDishes, BarelyDrains }
-    internal enum Job { Sink, Dinner, Power, Bike }
+    public enum RepairResult
+    {
+        Unfinished, Fixed, SlowDrip, Leaking, FixedAndDishes, BarelyDrains, BikeSlightWobble, BikeRoughRide,
+        BikeScrape, DinnerMissingSide, DinnerScorched, DinnerLeftovers, PowerPartial
+    }
+    internal enum Job { Sink, Dinner, Power, Bike, Dishes }
 
     [Serializable]
     private sealed class JobStation
@@ -18,6 +24,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         public Job job;
         public Transform geometry;
         public Collider target;
+        public Renderer closeUp;
     }
 
     [SerializeField] private StoryId story = StoryId.Father;
@@ -28,10 +35,17 @@ public sealed class FatherSinkRepair : MonoBehaviour
     [SerializeField] private Transform sinkGeometry;
     [SerializeField, Min(0.1f)] private float interactionReach = 1.8f;
     [SerializeField] private FatherBlackout chapter;
+    [SerializeField] private Renderer dinnerTable;
+    [SerializeField] private DialogueData sinkNutHint;
     [SerializeField] private JobStation[] extraStations = Array.Empty<JobStation>();
 
     private const float HitFeedbackTime = 0.24f;
     private const float RestartFeedbackTime = 0.65f;
+    private const float PowerSuccessFeedbackTime = 0.45f;
+    private const float BikeSuccessFeedbackTime = 0.8f;
+    private const int MaxPowerNotes = 3;
+    private const string PartialPowerNote = "Some rooms are still dark.";
+    private const string OutageNote = "Power went out again.";
     private const float SoberHalfWidth = .0306667f;
     private const float SoberSweepSpeed = 1.584f;
     private static readonly float[] TargetCenters = { .5f, .67f, .36f, .57f, .43f, .63f };
@@ -47,7 +61,14 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private RectTransform marker;
     private TextMeshProUGUI feedback;
     private TextMeshProUGUI heading;
-    private readonly RepairResult[] results = new RepairResult[4];
+    private FatherPowerPuzzle powerPuzzle;
+    private FatherBikePuzzle bikePuzzle;
+    private FatherSinkPuzzle sinkPuzzle;
+    private FatherDinnerPuzzle dinnerPuzzle;
+    private Transform workView;
+    private Light fuseInspectionLight;
+    private Pose savedView;
+    private readonly RepairResult[] results = new RepairResult[5];
     private int difficulty;
     private int hits;
     private int misses;
@@ -56,12 +77,27 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private float sweepSpeed;
     private float feedbackTime;
     private bool isOpen;
+    private bool isInspectingBike;
     public RepairResult Result => GetResult(Job.Sink);
     internal Job ActiveJob { get; private set; }
     internal bool HasChapterJobs => extraStations.Length > 0;
     internal int CompletedJobs { get; private set; }
+    internal int ChecklistRevision { get; private set; }
+    internal int CleanJobs => Array.FindAll(results,
+        result => result is RepairResult.Fixed or RepairResult.FixedAndDishes).Length -
+        (GetResult(Job.Dishes) == RepairResult.Fixed ? 1 : 0);
+    private bool powerWasRestored;
+    private readonly List<string> appendedChecklistLines = new List<string>();
+    private int powerTaskLine = -1;
+    private int dishesTaskLine = -1;
+    private int pendingOutageLine = -1;
+    private int pendingPartialPowerLine = -1;
+    private int powerNotesWritten;
     public event Action RepairCompleted;
     private int RoundLimit => TargetCenters.Length - difficulty;
+    private bool IsPowerJob => ActiveJob == Job.Power && HasChapterJobs;
+    private bool IsBikeJob => ActiveJob == Job.Bike && HasChapterJobs;
+    private bool HasWorkPresentation => HasChapterJobs && chapter != null && chapter.WorkPresentation != null;
 
 #if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
     private void Update()
@@ -131,10 +167,42 @@ public sealed class FatherSinkRepair : MonoBehaviour
             return;
         }
 
+        if (job == Job.Sink && dishesTaskLine >= 0 && GetResult(Job.Dishes) == RepairResult.Unfinished)
+            job = Job.Dishes;
+
         bool available = GetResult(job) == RepairResult.Unfinished;
-        ui.SetPromptVisible(this, true, available ? $"E - {JobName(job)}" : ResultText(job));
-        if (available && Input.GetKeyDown(KeyCode.E) && !Input.GetKeyDown(KeyCode.Escape))
-            BeginRepair(job);
+        bool workFinished = chapter != null && chapter.ReadyToSleep;
+        bool canInspect = !available && job == Job.Bike && bikePuzzle != null;
+        bool canReturnToFuses = job == Job.Power && powerWasRestored;
+        ui.SetPromptVisible(this, true, canInspect ? "E - Spin the wheel" :
+            canReturnToFuses ? "E - Use the fuse box" : !available ? ResultText(job) :
+            workFinished && job != Job.Dishes ? "Work is done for today." : $"E - {JobName(job)}");
+        if (!Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape)) return;
+        if (canInspect) BeginBikeInspection();
+        else if (canReturnToFuses || (available && (!workFinished || job == Job.Dishes))) BeginRepair(job);
+    }
+
+    private void LeaveSinkWork()
+    {
+        RepairResult result = sinkPuzzle.InspectDrain();
+        CloseRepair();
+        if (result == RepairResult.Unfinished)
+        {
+            chapter.WorkPresentation.PreviewSinkWater(result);
+            return;
+        }
+
+        RecordJobCompletion(result);
+        RepairCompleted?.Invoke();
+    }
+
+    private void BeginBikeInspection()
+    {
+        DialogueUI.Instance.SetPromptVisible(this, false);
+        controlLocker.AcquireLock();
+        isOpen = isInspectingBike = true;
+        if (HasWorkPresentation) FocusWorkStation(Job.Bike);
+        bikePuzzle.Inspect();
     }
 
     private bool TryGetAimedJob(out Job job)
@@ -183,37 +251,150 @@ public sealed class FatherSinkRepair : MonoBehaviour
         ActiveJob = job;
         // Snapshot the modifier once per attempt.
         difficulty = Mathf.Min(fridge != null ? fridge.BeersDrunk : 0, SweepSpeeds.Length - 1);
-        halfWindow = TargetHalfWidths[difficulty];
-        sweepSpeed = SweepSpeeds[difficulty];
         feedbackTime = 0f;
-        EnsureOverlay();
-        heading.text = JobName(job);
-        ResetRound();
-        feedback.text = ProgressText();
         DialogueUI.Instance.SetPromptVisible(this, false);
         controlLocker.AcquireLock();
         isOpen = true;
-        overlay.gameObject.SetActive(true);
+        Bounds station = HasWorkPresentation ? FocusWorkStation(job) : default;
+        if (IsPowerJob)
+        {
+            powerPuzzle ??= new FatherPowerPuzzle(gameObject.scene);
+            powerPuzzle.Open(difficulty, resume: powerWasRestored);
+        }
+        else if (IsBikeJob)
+        {
+            bikePuzzle ??= new FatherBikePuzzle(gameObject.scene);
+            bikePuzzle.Open(difficulty);
+        }
+        else if (HasWorkPresentation && job == Job.Sink && chapter.WorkPresentation.HasSinkNuts)
+        {
+            sinkPuzzle ??= new FatherSinkPuzzle(gameObject.scene, chapter.WorkPresentation, this, sinkNutHint);
+            sinkPuzzle.Open(difficulty, workView);
+        }
+        else if (HasWorkPresentation && job == Job.Dinner)
+        {
+            chapter.WorkPresentation.BeginDinnerPuzzle(station);
+            dinnerPuzzle ??= new FatherDinnerPuzzle(gameObject.scene, chapter.WorkPresentation.SetDinnerKnobs);
+            dinnerPuzzle.Open(difficulty);
+        }
+        else
+        {
+            halfWindow = TargetHalfWidths[difficulty];
+            sweepSpeed = SweepSpeeds[difficulty];
+            EnsureOverlay();
+            heading.text = JobName(job);
+            ResetRound();
+            feedback.text = ProgressText();
+            overlay.gameObject.SetActive(true);
+        }
+    }
+
+    private Bounds FocusWorkStation(Job job)
+    {
+        Transform camera = playerRig.ActiveCamera != null ? playerRig.ActiveCamera.transform : null;
+        if (camera == null) return default;
+        if (job == Job.Sink)
+        {
+            Transform shot = chapter.WorkPresentation.SinkRepairShot;
+            if (shot != null)
+            {
+                workView = camera;
+                savedView = new Pose(camera.localPosition, camera.localRotation);
+                camera.SetPositionAndRotation(shot.position, shot.rotation);
+            }
+            return default;
+        }
+
+        JobStation station = Array.Find(extraStations, item => item.job == job);
+        if (station == null) return default;
+        Renderer model = station.geometry != null ? station.geometry.GetComponentInChildren<Renderer>() : null;
+        Bounds bounds = station.target != null ? station.target.bounds : model != null ? model.bounds : default;
+        if (bounds.size == Vector3.zero) return bounds;
+
+        Vector3 subject = station.closeUp != null ? station.closeUp.bounds.center : bounds.center;
+        if (job == Job.Dinner) subject.y = bounds.max.y - .07f;
+
+        // Frame the wheel from its open side. Approach other stations from the existing line of sight.
+        Vector3 offset = camera.position - subject;
+        if (job == Job.Bike && station.closeUp != null)
+            offset = Vector3.ProjectOnPlane(station.geometry.right, Vector3.up).normalized * 1.42f + Vector3.up * .32f;
+        if (offset.sqrMagnitude < .04f) return bounds;
+
+        workView = camera;
+        savedView = new Pose(camera.localPosition, camera.localRotation);
+        float distance = job == Job.Bike ? 1.46f : job == Job.Dinner ? 1.25f : .95f;
+        Vector3 close = subject + Vector3.ClampMagnitude(offset, distance);
+        Quaternion look = Quaternion.LookRotation(subject - close);
+        if (job == Job.Power || job == Job.Bike)
+        {
+            Vector3 right = look * Vector3.right;
+            float margin = job == Job.Bike ? .26f : .12f;
+            look = Quaternion.LookRotation(subject + right * margin - close);
+        }
+        camera.SetPositionAndRotation(close, look);
+        if (job == Job.Power) AddFuseInspectionLight(camera);
+        return bounds;
+    }
+
+    private void AddFuseInspectionLight(Transform camera)
+    {
+        fuseInspectionLight = new GameObject("Fuse Box Inspection Light").AddComponent<Light>();
+        fuseInspectionLight.transform.SetParent(camera, false);
+        fuseInspectionLight.type = LightType.Spot;
+        fuseInspectionLight.spotAngle = 65f;
+        fuseInspectionLight.range = 2f;
+        fuseInspectionLight.intensity = 2f;
+        fuseInspectionLight.color = new Color(.92f, .88f, .77f);
     }
 
     private void UpdateRepair(float deltaTime)
     {
         // Settings owns Escape and its own control lock. Resume the same timing state after it closes.
         if (AudioSettingsOverlay.IsOpen || Input.GetKeyDown(KeyCode.Escape)) return;
-        if (GetResult(ActiveJob) != RepairResult.Unfinished)
+        if (ActiveJob == Job.Sink && sinkPuzzle?.IsHintPlaying == true) return;
+        if (isInspectingBike)
+        {
+            if (Input.GetKeyDown(KeyCode.Q)) CloseRepair();
+            else bikePuzzle.HandleInput(deltaTime);
+            return;
+        }
+        if (GetResult(ActiveJob) != RepairResult.Unfinished && feedbackTime > 0f)
         {
             feedbackTime -= deltaTime;
             if (feedbackTime <= 0f)
             {
                 CloseRepair();
-                RepairCompleted?.Invoke();
+                if (ActiveJob != Job.Dishes) RepairCompleted?.Invoke();
             }
             return;
         }
 
         if (Input.GetKeyDown(KeyCode.Q))
         {
-            CloseRepair();
+            if (ActiveJob == Job.Sink && sinkPuzzle != null) LeaveSinkWork();
+            else CloseRepair();
+            return;
+        }
+
+        if (IsPowerJob)
+        {
+            if (powerPuzzle.TryHandleTest(out Circuit circuits)) HandlePowerTest(circuits);
+            return;
+        }
+        if (IsBikeJob)
+        {
+            if (bikePuzzle.HandleInput(deltaTime)) RecordJobCompletion(BikeResult());
+            return;
+        }
+        if (ActiveJob == Job.Sink && sinkPuzzle != null)
+        {
+            sinkPuzzle.HandleInput(deltaTime);
+            return;
+        }
+        if (ActiveJob == Job.Dinner && dinnerPuzzle != null)
+        {
+            RepairResult result = dinnerPuzzle.HandleInput();
+            if (result != RepairResult.Unfinished) RecordJobCompletion(result);
             return;
         }
 
@@ -257,10 +438,9 @@ public sealed class FatherSinkRepair : MonoBehaviour
         hits++;
         if (hits == RoundLimit)
         {
-            results[(int)ActiveJob] = FinishResult();
-            CompletedJobs++;
+            if (ActiveJob == Job.Dishes) FinishDishes();
+            else RecordJobCompletion(FinishTimingRepair());
             feedback.text = ResultText(ActiveJob);
-            feedbackTime = 1.7f;
             return;
         }
 
@@ -268,6 +448,110 @@ public sealed class FatherSinkRepair : MonoBehaviour
         feedbackTime = HitFeedbackTime;
         RefreshTarget();
     }
+
+    private void FinishDishes()
+    {
+        results[(int)Job.Dishes] = RepairResult.Fixed;
+        if (Result == RepairResult.Fixed) results[(int)Job.Sink] = RepairResult.FixedAndDishes;
+        appendedChecklistLines[dishesTaskLine] = $"<s>{JobName(Job.Dishes)}</s>";
+        ChecklistRevision++;
+        chapter.WorkPresentation.ShowCleanDishes();
+        feedbackTime = 1.15f;
+    }
+
+    private void RecordJobCompletion(RepairResult result)
+    {
+        results[(int)ActiveJob] = result;
+        CompletedJobs++;
+        ChecklistRevision++;
+        if (IsPowerJob)
+        {
+            powerWasRestored = true;
+            if (powerTaskLine >= 0) appendedChecklistLines[powerTaskLine] = $"<s>{JobName(Job.Power)}</s>";
+            if (result == RepairResult.PowerPartial) pendingPartialPowerLine = AppendPowerNote(PartialPowerNote);
+        }
+        else if (HasChapterJobs)
+        {
+            string note = GetResult(ActiveJob) switch
+            {
+                RepairResult.SlowDrip or RepairResult.Leaking or RepairResult.BarelyDrains or
+                    RepairResult.BikeSlightWobble or RepairResult.BikeScrape or RepairResult.BikeRoughRide or
+                    RepairResult.DinnerMissingSide or RepairResult.DinnerScorched or RepairResult.DinnerLeftovers
+                    => ResultText(ActiveJob),
+                _ => null
+            };
+            if (note != null) appendedChecklistLines.Add(SmallNote(note));
+            if (ActiveJob == Job.Sink && sinkPuzzle != null)
+            {
+                dishesTaskLine = appendedChecklistLines.Count;
+                appendedChecklistLines.Add(JobName(Job.Dishes));
+            }
+        }
+        if (HasWorkPresentation && ActiveJob == Job.Dinner)
+            chapter.WorkPresentation.ServeDinner(dinnerTable, result);
+        feedbackTime = IsPowerJob ? PowerSuccessFeedbackTime :
+            IsBikeJob || HasWorkPresentation ? BikeSuccessFeedbackTime : 1.7f;
+    }
+
+    private void HandlePowerTest(Circuit circuits)
+    {
+        if (powerWasRestored)
+        {
+            ApplyPowerTest(circuits);
+            return;
+        }
+
+        if (circuits == Circuit.None) return;
+        RecordJobCompletion(PowerResult(circuits));
+        if (chapter != null) chapter.SetPoweredCircuits(circuits);
+    }
+
+    private void ApplyPowerTest(Circuit circuits)
+    {
+        RepairResult previous = GetResult(Job.Power);
+        RepairResult result = PowerResult(circuits);
+        if (chapter != null) chapter.SetPoweredCircuits(circuits);
+        if (previous == result) return;
+
+        results[(int)Job.Power] = result;
+        if (result == RepairResult.Unfinished)
+        {
+            CompletedJobs--;
+            pendingOutageLine = AppendPowerNote(OutageNote);
+            powerPuzzle.ShowTrippedBreaker();
+        }
+        else
+        {
+            if (previous == RepairResult.Unfinished) CompletedJobs++;
+            CrossOutPowerNote(ref pendingOutageLine, OutageNote);
+            if (result == RepairResult.Fixed) CrossOutPowerNote(ref pendingPartialPowerLine, PartialPowerNote);
+            else if (pendingPartialPowerLine < 0) pendingPartialPowerLine = AppendPowerNote(PartialPowerNote);
+        }
+        ChecklistRevision++;
+    }
+
+    private int AppendPowerNote(string note)
+    {
+        if (powerNotesWritten >= MaxPowerNotes) return -1;
+        powerNotesWritten++;
+        int index = appendedChecklistLines.Count;
+        appendedChecklistLines.Add(SmallNote(note));
+        return index;
+    }
+
+    private void CrossOutPowerNote(ref int index, string note)
+    {
+        if (index < 0) return;
+        appendedChecklistLines[index] = SmallNote($"<s>{note}</s>");
+        index = -1;
+    }
+
+    private static RepairResult PowerResult(Circuit circuits) => circuits switch
+    {
+        Circuit.None => RepairResult.Unfinished,
+        Circuit.All => RepairResult.Fixed,
+        _ => RepairResult.PowerPartial
+    };
 
     private string ProgressText() => $"Hits {hits}/{RoundLimit}   ·   Misses {misses}/{RoundLimit}";
 
@@ -282,7 +566,15 @@ public sealed class FatherSinkRepair : MonoBehaviour
 
     internal RepairResult GetResult(Job job) => results[(int)job];
 
-    private RepairResult FinishResult()
+    private RepairResult BikeResult() => bikePuzzle.MaxWobble() switch
+    {
+        0 => RepairResult.Fixed,
+        1 => RepairResult.BikeSlightWobble,
+        2 => RepairResult.BikeScrape,
+        _ => RepairResult.BikeRoughRide
+    };
+
+    private RepairResult FinishTimingRepair()
     {
         if (!HasChapterJobs)
             return difficulty == 0 ? RepairResult.Fixed : difficulty == 1 ? RepairResult.SlowDrip : RepairResult.Leaking;
@@ -303,6 +595,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         Job.Dinner => "Cook dinner",
         Job.Power => "Restore the power",
         Job.Bike => "Repair the bike",
+        Job.Dishes => "Wash the dishes",
         _ => string.Empty
     };
 
@@ -311,31 +604,46 @@ public sealed class FatherSinkRepair : MonoBehaviour
         if (GetResult(job) == RepairResult.Unfinished) return string.Empty;
         return job switch
         {
-            Job.Dinner => "Dinner is ready.",
-            Job.Power => "The lights are back on.",
-            Job.Bike => "The bike is working again.",
+            Job.Dishes => "The dishes are clean.",
+            Job.Dinner => GetResult(job) switch
+            {
+                RepairResult.DinnerMissingSide => "Soup served without toast.",
+                RepairResult.DinnerScorched => "The soup scorched.",
+                RepairResult.DinnerLeftovers => "Reheated leftovers.",
+                _ => "Dinner is ready."
+            },
+            Job.Power => GetResult(job) == RepairResult.PowerPartial ? PartialPowerNote : "The lights are back on.",
+            Job.Bike => GetResult(job) switch
+            {
+                RepairResult.BikeSlightWobble => "The wheel still wobbles a little.",
+                RepairResult.BikeScrape => "The rim still scrapes.",
+                RepairResult.BikeRoughRide => "The rim still shakes.",
+                _ => "The wheel runs straight."
+            },
             _ => SinkResultText()
         };
     }
 
-    internal string BuildChecklist(bool showPower)
+    internal void AddPowerTask()
     {
-        string sink = Result switch
-        {
-            RepairResult.FixedAndDishes => "<s>Fix the sink</s>\n<size=72%>Dishes washed.</size>",
-            RepairResult.Fixed => "<s>Fix the sink</s>\n<size=72%>Dishes still dirty.</size>",
-            RepairResult.Leaking or RepairResult.BarelyDrains or RepairResult.SlowDrip =>
-                $"Fix the sink\n<size=72%>{SinkResultText()}</size>",
-            _ => JobName(Job.Sink)
-        };
-        string power = showPower ? $"\n{ChecklistLine(Job.Power)}" : string.Empty;
-        if (showPower && GetResult(Job.Power) == RepairResult.Unfinished)
-            power += "\n<size=72%>Fuse box out back.</size>";
-        return $"{sink}\n{ChecklistLine(Job.Dinner)}{power}\n{ChecklistLine(Job.Bike)}";
+        if (powerTaskLine >= 0) return;
+
+        powerTaskLine = appendedChecklistLines.Count;
+        appendedChecklistLines.Add(JobName(Job.Power));
+        appendedChecklistLines.Add(SmallNote("Fuse box out back."));
+        ChecklistRevision++;
     }
 
-    private string ChecklistLine(Job job) =>
-        GetResult(job) == RepairResult.Unfinished ? JobName(job) : $"<s>{JobName(job)}</s>";
+    internal string BuildChecklist()
+    {
+        string tasks = $"{ChecklistLine(Job.Sink)}\n{ChecklistLine(Job.Dinner)}\n{ChecklistLine(Job.Bike)}";
+        return appendedChecklistLines.Count == 0 ? tasks : $"{tasks}\n{string.Join("\n", appendedChecklistLines)}";
+    }
+
+    private string ChecklistLine(Job job) => GetResult(job) is RepairResult.Fixed or RepairResult.FixedAndDishes
+        ? $"<s>{JobName(job)}</s>" : JobName(job);
+
+    private static string SmallNote(string text) => $"<size=72%>{text}</size>";
 
     private string SinkResultText() => Result switch
     {
@@ -343,15 +651,34 @@ public sealed class FatherSinkRepair : MonoBehaviour
         RepairResult.Fixed => HasChapterJobs ? "The sink drains. The dishes are still dirty." : "The sink drains properly.",
         RepairResult.SlowDrip => "The sink drains, but it drips.",
         RepairResult.Leaking => "The sink drains, but water leaks below.",
-        RepairResult.BarelyDrains => "The sink barely drains and still leaks.",
+        RepairResult.BarelyDrains => "The sink only partially drains.",
         _ => string.Empty
     };
 
     private void CloseRepair()
     {
         if (!isOpen) return;
-        isOpen = false;
+        isOpen = isInspectingBike = false;
         if (overlay != null) overlay.gameObject.SetActive(false);
+        powerPuzzle?.Hide();
+        bikePuzzle?.Hide();
+        if (ActiveJob == Job.Sink) sinkPuzzle?.Hide(keepRepair: sinkPuzzle.HasEdits);
+        if (ActiveJob == Job.Dinner && dinnerPuzzle != null)
+        {
+            dinnerPuzzle.Hide();
+            if (HasWorkPresentation) chapter.WorkPresentation.EndDinnerPuzzle();
+        }
+        if (fuseInspectionLight != null)
+        {
+            fuseInspectionLight.enabled = false;
+            Destroy(fuseInspectionLight.gameObject);
+            fuseInspectionLight = null;
+        }
+        if (workView != null)
+        {
+            workView.SetLocalPositionAndRotation(savedView.position, savedView.rotation);
+            workView = null;
+        }
         if (controlLocker != null) controlLocker.ReleaseLock();
     }
 
@@ -364,6 +691,10 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private void OnDestroy()
     {
         if (overlay != null) Destroy(overlay.gameObject);
+        powerPuzzle?.Destroy();
+        bikePuzzle?.Destroy();
+        sinkPuzzle?.Destroy();
+        dinnerPuzzle?.Destroy();
     }
 
     private void RefreshTarget()

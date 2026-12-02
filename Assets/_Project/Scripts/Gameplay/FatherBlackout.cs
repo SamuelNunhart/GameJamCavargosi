@@ -3,6 +3,7 @@ using TMPro;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 using UnityEngine.UI;
+using Circuit = FatherPowerPuzzle.Circuit;
 
 /// <summary>Handles Father's day progression, blackouts and chapter exit.</summary>
 public sealed class FatherBlackout : MonoBehaviour
@@ -23,15 +24,35 @@ public sealed class FatherBlackout : MonoBehaviour
     [SerializeField] private DialogueData openingBeforeBlackout;
     [SerializeField] private DialogueData firstMorningDialogue;
     [SerializeField] private FatherOpeningPresentation scriptedOpening;
+    [System.Serializable]
+    private struct CircuitLight
+    {
+        public Light light;
+        public Circuit circuit;
+    }
+
     [Header("Demo power outage")]
-    [SerializeField] private Light[] outageLights = System.Array.Empty<Light>();
+    [SerializeField] private CircuitLight[] outageLights = System.Array.Empty<CircuitLight>();
     [SerializeField] private DialogueData powerOutageDialogue;
     [SerializeField] private Renderer powerRoomDoor;
+    [Header("End of day")]
+    [SerializeField] private Renderer sleepDoor;
+    [SerializeField] private Renderer sleepDoorBacking;
+    [SerializeField] private DialogueData timeToSleepDialogue;
+    [SerializeField] private DialogueData idleTaskNoteDialogue;
+    [Header("Chapter ending")]
+    [SerializeField] private DialogueData soberEnding;
+    [SerializeField] private DialogueData soberUnfinishedEnding;
+    [SerializeField] private DialogueData goodEnding;
+    [SerializeField] private DialogueData mixedEnding;
+    [SerializeField] private DialogueData roughEnding;
 
     public const int BlackoutBeerCount = 4;
     internal const int PowerOutageDay = 4;
     private const int OpeningBeerCount = 2;
     private const int FinalDay = 5;
+    private const float SleepReminderDistance = .9f;
+    private const float IdleHintSeconds = 30f;
     private const string MainMenuScene = "MainMenu";
     private CanvasGroup overlay;
     private TextMeshProUGUI caption;
@@ -45,10 +66,20 @@ public sealed class FatherBlackout : MonoBehaviour
     private DialogueUI openingDialogueUI;
     private bool[] lightsBeforeOutage;
     private Light outageFill;
-    private bool powerRoomDoorOpened;
+    private bool powerRoomDoorTargetOpen;
+    private float powerRoomDoorProgress;
+    private Pose closedPowerRoomDoorPose;
+    private Vector3 powerRoomDoorHinge;
+    private Pose closedSleepDoorPose;
+    private Vector3? workFinishedPosition;
+    private float idleSeconds;
+    private bool taskNoteHintSeen;
+    private bool drankDuringPlayableDays;
 
     public int Day { get; private set; } = 1;
+    internal bool ReadyToSleep { get; private set; }
     public int DaysRemaining => FinalDay - Day + 1;
+    internal FatherOpeningPresentation WorkPresentation => scriptedOpening;
 
     private void Start()
     {
@@ -75,7 +106,20 @@ public sealed class FatherBlackout : MonoBehaviour
 #if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
     private void Update()
     {
-        if (Input.GetKeyDown(KeyCode.BackQuote)) DebugSkipOpening();
+        if (Input.GetKeyDown(KeyCode.BackQuote) && !DebugSkipOpening())
+            DebugSkipDay();
+    }
+
+    private bool DebugSkipDay()
+    {
+        if (Day == 1 || sequence != null || view == null || gameObject.scene.name != "Demo Burzon" ||
+            !StoryAccess.Allows(this, StoryId.Father) || !playerRig.CanInteract ||
+            DialogueUI.Instance?.IsDialogueOpen == true)
+            return false;
+
+        controlLocker.AcquireLock();
+        sequence = StartCoroutine(ShowNextDay(recordCompletion: false));
+        return true;
     }
 
     public bool DebugSkipOpening()
@@ -112,6 +156,8 @@ public sealed class FatherBlackout : MonoBehaviour
         if (fridge != null) fridge.BeerDrunk -= OnBeerDrunk;
         if (sinkRepair != null) sinkRepair.RepairCompleted -= OnWorkCompleted;
         RestorePower();
+        SetReadyToSleep(false);
+        DialogueUI.Instance?.SetPromptVisible(this, false);
         if (sequence == null) return;
         StopCoroutine(sequence);
         EndSequence();
@@ -126,6 +172,7 @@ public sealed class FatherBlackout : MonoBehaviour
 
     private void OnBeerDrunk(int count)
     {
+        if (Day > 1) drankDuringPlayableDays = true;
         if (sequence == null && scriptedOpening != null)
             scriptedOpening.SetGameplayDistortion(playerRig.GameplayCamera, count);
         if (count == BlackoutBeerCount) BeginBlackout();
@@ -376,20 +423,17 @@ public sealed class FatherBlackout : MonoBehaviour
         if (sequence != null || controlLocker == null || !StoryAccess.Allows(this, StoryId.Father)) return;
         if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Sink && scriptedOpening != null)
             scriptedOpening.ApplySinkResult(sinkRepair.Result);
-        if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Power)
-            RestorePower();
-        if (TryAdvanceDay())
+        if (sleepDoor != null)
         {
-            if (scriptedOpening != null)
-            {
-                controlLocker.AcquireLock();
-                sequence = StartCoroutine(ShowNextDayAfterWork());
-            }
+            SetReadyToSleep(true);
+            workFinishedPosition = playerRig.transform.position;
             return;
         }
 
+        if (scriptedOpening == null && TryAdvanceDay()) return;
+
         controlLocker.AcquireLock();
-        sequence = StartCoroutine(ReturnToMenu());
+        sequence = StartCoroutine(scriptedOpening != null ? ShowNextDay() : ReturnToMenu());
     }
 
     private IEnumerator BlackOut(float leadIn, bool scriptedNight = false)
@@ -441,11 +485,19 @@ public sealed class FatherBlackout : MonoBehaviour
         FinishWakeup(openingBlackout);
     }
 
-    private IEnumerator ShowNextDayAfterWork()
+    private IEnumerator ShowNextDay(bool wakeAtStart = false, bool recordCompletion = true)
     {
         EnsureOverlay();
+        caption.text = string.Empty;
         overlay.gameObject.SetActive(true);
         yield return Fade(0f, 1f, .5f);
+        yield return null; // Render a fully black frame before changing the day or the lights.
+        if (!TryAdvanceDay())
+        {
+            yield return ReturnToMenu(recordCompletion);
+            yield break;
+        }
+        if (wakeAtStart) ReturnToStartingView();
         yield return ShowDayCard();
         yield return Fade(1f, 0f, .7f);
         if (Day == PowerOutageDay) yield return PlayOpeningDialogue(powerOutageDialogue);
@@ -476,50 +528,76 @@ public sealed class FatherBlackout : MonoBehaviour
 
     private bool TryAdvanceDay()
     {
+        SetReadyToSleep(false);
         if (Day >= FinalDay) return false;
 
         Day++;
         if (fridge != null) fridge.SetDrunkenness(0);
         if (scriptedOpening != null) scriptedOpening.ClearVision();
         if (Day == PowerOutageDay && sinkRepair != null && sinkRepair.HasChapterJobs)
+        {
+            sinkRepair.AddPowerTask();
             BeginPowerOutage();
+        }
         UpdateDayCounter();
         return true;
     }
 
-    private IEnumerator ReturnToMenu()
+    private IEnumerator ReturnToMenu(bool recordCompletion = true)
     {
-        StoryChapterProgress.MarkCompleted(StoryId.Father);
         EnsureOverlay();
         caption.text = string.Empty;
         overlay.gameObject.SetActive(true);
         if (overlay.alpha < 1f) yield return Fade(overlay.alpha, 1f, .55f);
-        if (sinkRepair != null && sinkRepair.HasChapterJobs)
+
+        DialogueData ending = ChooseEnding();
+        if (ending != null && scriptedOpening != null && scriptedOpening.CouchShot != null)
         {
-            int completed = sinkRepair.CompletedJobs;
-            string heading = completed == 4 ? "All four jobs done" : "The week is over";
-            caption.rectTransform.sizeDelta = new Vector2(1000f, 420f);
-            caption.text = $"{heading}\n<size=65%>{completed} of 4 jobs completed\n\n" +
-                $"{sinkRepair.BuildChecklist(showPower: true)}\n\nE - Return to menu</size>";
-            for (float elapsed = 0f; elapsed < 8f; elapsed += StepTime)
-            {
-                if (elapsed >= 1f && StepTime > 0f && Input.GetKeyDown(KeyCode.E)) break;
-                yield return null;
-            }
+            scriptedOpening.ClearVision();
+            SnapTo(scriptedOpening.CouchShot);
+            yield return Fade(1f, 0f, .8f);
+            yield return PlayOpeningDialogue(ending);
+            yield return Fade(0f, 1f, .85f);
         }
+
+        if (recordCompletion) StoryChapterProgress.MarkCompleted(StoryId.Father);
         RestorePower();
         SceneManager.LoadScene(MainMenuScene);
     }
 
+    private DialogueData ChooseEnding()
+    {
+        if (sinkRepair == null || !sinkRepair.HasChapterJobs) return null;
+
+        bool goodWeek = sinkRepair.CompletedJobs == 4 && sinkRepair.CleanJobs >= 3;
+        if (!drankDuringPlayableDays) return goodWeek ? soberEnding : soberUnfinishedEnding;
+        if (goodWeek) return goodEnding;
+        return sinkRepair.CompletedJobs >= 2 ? mixedEnding : roughEnding;
+    }
+
+    internal void SetPoweredCircuits(Circuit circuits)
+    {
+        if (lightsBeforeOutage == null) return;
+        for (int i = 0; i < outageLights.Length; i++)
+        {
+            CircuitLight entry = outageLights[i];
+            if (entry.light != null)
+                entry.light.enabled = lightsBeforeOutage[i] && (circuits & entry.circuit) != 0;
+        }
+        if (outageFill != null) outageFill.enabled = circuits != Circuit.All;
+        bool kitchenPowered = (circuits & Circuit.Kitchen) != 0;
+        scriptedOpening?.SetSinkLighting(kitchenPowered);
+        if (fridge != null) fridge.SetKitchenPower(kitchenPowered);
+    }
+
     private void BeginPowerOutage()
     {
+        if (lightsBeforeOutage != null) return;
         lightsBeforeOutage = new bool[outageLights.Length];
         for (int i = 0; i < outageLights.Length; i++)
         {
-            Light light = outageLights[i];
-            if (light == null) continue;
-            lightsBeforeOutage[i] = light.enabled;
-            light.enabled = false;
+            Light light = outageLights[i].light;
+            if (light != null) lightsBeforeOutage[i] = light.enabled;
         }
 
         outageFill = new GameObject("Outage Ambient Fill").AddComponent<Light>();
@@ -528,56 +606,150 @@ public sealed class FatherBlackout : MonoBehaviour
         outageFill.type = LightType.Directional;
         outageFill.color = new Color(.63f, .73f, .90f);
         outageFill.intensity = .18f;
-        scriptedOpening?.SetSinkLighting(powered: false);
+        SetPoweredCircuits(Circuit.None);
     }
 
     private void LateUpdate()
     {
-        if (powerRoomDoor == null) return;
+        if (powerRoomDoor == null && sleepDoor == null) return;
+        MovePowerRoomDoor();
         DialogueUI ui = DialogueUI.Instance;
         if (ui == null) return;
 
-        bool canOpen = !powerRoomDoorOpened && playerRig.CanInteract && !ui.IsDialogueOpen &&
-            InteractionAim.TryCreate(playerRig, 2f, out InteractionAim aim) && aim.Sees(powerRoomDoor.transform);
-        ui.SetPromptVisible(this, canOpen, "E - Open the power room");
-        if (canOpen && Input.GetKeyDown(KeyCode.E) && !Input.GetKeyDown(KeyCode.Escape))
+        bool canInteract = sequence == null && playerRig.CanInteract && !ui.IsDialogueOpen &&
+            (fridge == null || !fridge.IsPickingUpBeer);
+        if (canInteract && !Input.GetKeyDown(KeyCode.E) && !Input.GetKeyDown(KeyCode.Escape) &&
+            TryPlaySleepReminder(ui))
         {
             ui.SetPromptVisible(this, false);
-            StartCoroutine(OpenPowerRoomDoor());
+            return;
         }
+
+        if (TryPlayTaskNoteHint(ui, canInteract)) return;
+
+        bool wantsSleep = false;
+        bool wantsPowerRoom = false;
+        if (canInteract && InteractionAim.TryCreate(playerRig, 2f, out InteractionAim aim))
+        {
+            wantsSleep = ReadyToSleep && IsAimingAtSleepDoor(aim);
+            wantsPowerRoom = powerRoomDoor != null && aim.Sees(powerRoomDoor.transform);
+        }
+
+        ui.SetPromptVisible(this, wantsSleep || wantsPowerRoom,
+            wantsSleep ? "E - Go to sleep" :
+            powerRoomDoorTargetOpen ? "E - Close the power room" : "E - Open the power room");
+        if ((!wantsSleep && !wantsPowerRoom) || !Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape))
+            return;
+
+        ui.SetPromptVisible(this, false);
+        if (wantsSleep) GoToSleep();
+        else TogglePowerRoomDoor();
     }
 
-    private IEnumerator OpenPowerRoomDoor()
+    private bool IsAimingAtSleepDoor(InteractionAim aim)
     {
-        powerRoomDoorOpened = true;
-        Transform leaf = powerRoomDoor.transform;
-        Bounds closedBounds = powerRoomDoor.bounds;
-        // Door 1 faces the hallway across X. Its hinge is on the +Z edge.
-        Vector3 hinge = new Vector3(closedBounds.center.x, leaf.position.y, closedBounds.max.z);
-        Vector3 closedOffset = leaf.position - hinge;
-        Quaternion closedRotation = leaf.rotation;
+        if (sleepDoor == null) return false;
+        if (aim.Sees(sleepDoor.transform)) return true;
+
+        // The black backing has no collider. Test its visible surface without blocking movement.
+        return sleepDoorBacking != null && sleepDoorBacking.bounds.IntersectRay(aim.Ray, out float distance) &&
+            aim.Reaches(distance);
+    }
+
+    internal void MarkTaskNoteRead() => taskNoteHintSeen = true;
+
+    private bool TryPlayTaskNoteHint(DialogueUI ui, bool canInteract)
+    {
+        if (Day < 2 || taskNoteHintSeen || idleTaskNoteDialogue == null) return false;
+        if (!canInteract || Input.anyKey || Input.GetAxisRaw("Mouse X") != 0f ||
+            Input.GetAxisRaw("Mouse Y") != 0f)
+        {
+            idleSeconds = 0f;
+            return false;
+        }
+
+        idleSeconds += Time.unscaledDeltaTime;
+        if (idleSeconds < IdleHintSeconds) return false;
+
+        taskNoteHintSeen = ui.StartDialogue(
+            new DialogueRequest(idleTaskNoteDialogue, autoAdvance: true, allowManualAdvance: true));
+        return taskNoteHintSeen;
+    }
+
+    private bool TryPlaySleepReminder(DialogueUI ui)
+    {
+        if (!workFinishedPosition.HasValue || timeToSleepDialogue == null) return false;
+
+        Vector3 offset = playerRig.transform.position - workFinishedPosition.Value;
+        offset.y = 0f;
+        if (offset.sqrMagnitude < SleepReminderDistance * SleepReminderDistance) return false;
+
+        workFinishedPosition = null;
+        return ui.StartDialogue(new DialogueRequest(timeToSleepDialogue, autoAdvance: true, allowManualAdvance: true));
+    }
+
+    private void GoToSleep()
+    {
+        controlLocker.AcquireLock();
+        sequence = StartCoroutine(ShowNextDay(wakeAtStart: true));
+    }
+
+    private void SetReadyToSleep(bool ready)
+    {
+        if (ReadyToSleep == ready) return;
+        ReadyToSleep = ready;
+        if (sleepDoor == null) return;
+
+        Transform leaf = sleepDoor.transform;
+        if (!ready)
+        {
+            workFinishedPosition = null;
+            leaf.SetPositionAndRotation(closedSleepDoorPose.position, closedSleepDoorPose.rotation);
+            return;
+        }
+
+        closedSleepDoorPose = new Pose(leaf.position, leaf.rotation);
+        Bounds bounds = sleepDoor.bounds;
+        // The hinge stays on the +X edge. Swing toward +Z to clear the wall behind the door.
+        Vector3 hinge = new Vector3(bounds.max.x, leaf.position.y, bounds.center.z);
+        Quaternion swing = Quaternion.AngleAxis(34f, Vector3.up);
+        leaf.SetPositionAndRotation(hinge + swing * (leaf.position - hinge), swing * leaf.rotation);
+    }
+
+    private void TogglePowerRoomDoor()
+    {
+        if (!powerRoomDoorTargetOpen && powerRoomDoorProgress == 0f)
+        {
+            Transform leaf = powerRoomDoor.transform;
+            closedPowerRoomDoorPose = new Pose(leaf.position, leaf.rotation);
+            Bounds bounds = powerRoomDoor.bounds;
+            // Door 1 faces the hallway across X. Its hinge is on the +Z edge.
+            powerRoomDoorHinge = new Vector3(bounds.center.x, leaf.position.y, bounds.max.z);
+        }
+
+        powerRoomDoorTargetOpen = !powerRoomDoorTargetOpen;
+    }
+
+    private void MovePowerRoomDoor()
+    {
+        float target = powerRoomDoorTargetOpen ? 1f : 0f;
+        if (powerRoomDoor == null || powerRoomDoorProgress == target) return;
+
         const float duration = .7f;
         const float swingIntoHouse = 88f;
-
-        for (float elapsed = 0f; elapsed < duration; elapsed += StepTime)
-        {
-            SetAngle(Mathf.SmoothStep(0f, swingIntoHouse, elapsed / duration));
-            yield return null;
-        }
-        SetAngle(swingIntoHouse);
-
-        void SetAngle(float angle)
-        {
-            Quaternion swing = Quaternion.AngleAxis(angle, Vector3.up);
-            leaf.SetPositionAndRotation(hinge + swing * closedOffset, swing * closedRotation);
-        }
+        powerRoomDoorProgress = Mathf.MoveTowards(powerRoomDoorProgress, target, StepTime / duration);
+        float angle = Mathf.SmoothStep(0f, swingIntoHouse, powerRoomDoorProgress);
+        Quaternion swing = Quaternion.AngleAxis(angle, Vector3.up);
+        powerRoomDoor.transform.SetPositionAndRotation(
+            powerRoomDoorHinge + swing * (closedPowerRoomDoorPose.position - powerRoomDoorHinge),
+            swing * closedPowerRoomDoorPose.rotation);
     }
 
     private void RestorePower()
     {
         if (lightsBeforeOutage == null) return;
         for (int i = 0; i < outageLights.Length; i++)
-            if (outageLights[i] != null) outageLights[i].enabled = lightsBeforeOutage[i];
+            if (outageLights[i].light != null) outageLights[i].light.enabled = lightsBeforeOutage[i];
         lightsBeforeOutage = null;
         if (outageFill != null)
         {
@@ -586,6 +758,7 @@ public sealed class FatherBlackout : MonoBehaviour
             outageFill = null;
         }
         scriptedOpening?.SetSinkLighting(powered: true);
+        if (fridge != null) fridge.SetKitchenPower(true);
     }
 
     private void UpdateDayCounter()

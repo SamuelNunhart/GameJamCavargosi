@@ -22,8 +22,7 @@ internal sealed class FatherTaskNote : MonoBehaviour
     private TextMeshProUGUI closeTasks;
     private Canvas closeUp;
     private RectTransform closePaper;
-    private int shownDay;
-    private int shownCompletedJobs;
+    private int shownChecklistRevision = -1;
     private bool inspecting;
     private float zoomTime;
 
@@ -83,10 +82,9 @@ internal sealed class FatherTaskNote : MonoBehaviour
 
     private void RefreshTasks()
     {
-        if (shownDay == chapter.Day && shownCompletedJobs == sink.CompletedJobs) return;
-        shownDay = chapter.Day;
-        shownCompletedJobs = sink.CompletedJobs;
-        worldTasks.text = sink.BuildChecklist(shownDay >= FatherBlackout.PowerOutageDay);
+        if (shownChecklistRevision == sink.ChecklistRevision) return;
+        shownChecklistRevision = sink.ChecklistRevision;
+        worldTasks.text = sink.BuildChecklist();
         if (closeTasks != null) closeTasks.text = worldTasks.text;
     }
 
@@ -113,6 +111,7 @@ internal sealed class FatherTaskNote : MonoBehaviour
         }
 
         closeTasks.text = worldTasks.text;
+        chapter.MarkTaskNoteRead();
         zoomTime = 0f;
         closePaper.localScale = Vector3.one * 1.02f;
         ui.SetPromptVisible(this, false);
@@ -149,7 +148,7 @@ internal sealed class FatherTaskNote : MonoBehaviour
         var rule = AddImage(paper, "Rule", new Color32(145, 102, 51, 155));
         rule.sizeDelta = new Vector2(267f, 1f);
         rule.anchoredPosition = new Vector2(0f, 87f);
-        return AddText(paper, string.Empty, 25f, new Vector2(0f, -27f), new Vector2(268f, 196f),
+        return AddText(paper, string.Empty, 22f, new Vector2(0f, -43f), new Vector2(268f, 236f),
             TextAlignmentOptions.TopLeft, InkColor);
     }
 

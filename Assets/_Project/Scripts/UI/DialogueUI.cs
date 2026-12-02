@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 
@@ -16,6 +17,7 @@ public class DialogueUI : MonoBehaviour
     [SerializeField] private TMP_Text speakerNameText;
     [SerializeField] private TMP_Text dialogueText;
     [SerializeField] private TMP_Text continueHintText;
+    [SerializeField] private bool useStableDialogueLayout;
 
     [Header("Typing")]
     [SerializeField] private float charactersPerSecond = 40f;
@@ -37,6 +39,7 @@ public class DialogueUI : MonoBehaviour
     private Coroutine typingCoroutine;
     private bool isTyping;
     private bool autoAdvance;
+    private bool allowManualAdvance;
     private float autoAdvanceHold;
     private bool settingsPaused;
     private bool voicePausedBySettings;
@@ -60,6 +63,9 @@ public class DialogueUI : MonoBehaviour
 
     public event Action<DialogueData> DialogueStarted;
     public event Action<DialogueData> DialogueEnded;
+    internal event Action ContinuePressedWithoutDialogue;
+
+    internal void UsePlayerControlLocker(PlayerControlLocker locker) => playerControlLocker = locker;
 
     private void Awake()
     {
@@ -93,34 +99,46 @@ public class DialogueUI : MonoBehaviour
     {
         UpdatePromptAnchorPosition();
 
-        if (!IsDialogueOpen)
-            return;
-
         // Ignore the toggle frame too, regardless of component Update ordering.
         if (settingsPaused || AudioSettingsOverlay.IsOpen || Input.GetKeyDown(KeyCode.Escape))
             return;
 
-        if (advanceInputLockCount > 0)
-            return;
-
-        if (autoAdvance)
+        bool pressedContinue = Input.GetKeyDown(KeyCode.E);
+        if (!IsDialogueOpen)
         {
-            if (isTyping || (voiceSource != null && voiceSource.isPlaying)) return;
-            autoAdvanceHold -= Time.unscaledDeltaTime;
-            if (autoAdvanceHold <= 0f) AdvanceDialogue();
+            if (pressedContinue) ContinuePressedWithoutDialogue?.Invoke();
             return;
         }
 
-        if (Input.GetKeyDown(KeyCode.E))
+        if (advanceInputLockCount > 0)
+            return;
+
+        UpdateDialogueAdvance(pressedContinue);
+    }
+
+    private void UpdateDialogueAdvance(bool pressedContinue)
+    {
+        if (pressedContinue && (!autoAdvance || allowManualAdvance))
         {
             if (isTyping)
                 CompleteCurrentLineInstantly();
             else
                 AdvanceDialogue();
+            return;
         }
+
+        if (!autoAdvance || isTyping || (voiceSource != null && voiceSource.isPlaying)) return;
+        autoAdvanceHold -= Time.unscaledDeltaTime;
+        if (autoAdvanceHold <= 0f) AdvanceDialogue();
     }
 
     public bool IsPromptVisible => promptGroup != null && promptGroup.alpha > 0.001f;
+
+#if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
+    internal string DebugDescribePrompt() =>
+        $"owner={promptOwner?.name ?? "none"}, text=\"{currentPromptMessage}\", " +
+        $"active={promptGroup != null && promptGroup.gameObject.activeInHierarchy}, alpha={(promptGroup != null ? promptGroup.alpha : 0f):F2}";
+#endif
 
     public bool IsPromptActiveFor(UnityEngine.Object owner, string message)
     {
@@ -202,6 +220,7 @@ public class DialogueUI : MonoBehaviour
         currentLineIndex = 0;
         onDialogueFinished = request.OnFinished;
         autoAdvance = request.AutoAdvance;
+        allowManualAdvance = request.AllowManualAdvance;
         IsDialogueOpen = true;
 
         TryAcquirePlayerControlLock(request.LockPlayerControls);
@@ -305,7 +324,7 @@ public class DialogueUI : MonoBehaviour
 
     private void ShowLine(DialogueLine line)
     {
-        autoAdvanceHold = 2.6f;
+        autoAdvanceHold = Mathf.Max(2.6f, line.minimumReadHold);
         if (speakerNameText != null)
             speakerNameText.text = line.speakerName;
 
@@ -326,24 +345,40 @@ public class DialogueUI : MonoBehaviour
             StopCoroutine(typingCoroutine);
 
         SetSettingsPaused(AudioSettingsOverlay.IsOpen);
-        typingCoroutine = StartCoroutine(TypeLine(line.text));
+        typingCoroutine = StartCoroutine(TypeLine(line));
     }
 
-    private IEnumerator TypeLine(string targetText)
+    private IEnumerator TypeLine(DialogueLine line)
     {
         isTyping = true;
-        fullCurrentText = targetText;
-        dialogueText.text = "";
+        fullCurrentText = line.text ?? string.Empty;
+        int characterCount = fullCurrentText.Length;
+        if (useStableDialogueLayout)
+        {
+            dialogueText.maxVisibleCharacters = 0;
+            dialogueText.text = fullCurrentText;
+            dialogueText.ForceMeshUpdate();
+            characterCount = dialogueText.textInfo.characterCount;
+        }
+        else dialogueText.text = "";
 
+        var pauses = useStableDialogueLayout ? FindLinePauses(line.pauses, fullCurrentText) : null;
         float delay = charactersPerSecond <= 0f ? 0f : 1f / charactersPerSecond;
 
-        foreach (char c in targetText)
+        for (int i = 0; i < characterCount; i++)
         {
             while (settingsPaused || AudioSettingsOverlay.IsOpen)
                 yield return null;
 
-            dialogueText.text += c;
+            if (useStableDialogueLayout) dialogueText.maxVisibleCharacters = i + 1;
+            else dialogueText.text += fullCurrentText[i];
             float remainingDelay = delay;
+            if (pauses != null && i + 1 < characterCount)
+            {
+                TMP_CharacterInfo character = dialogueText.textInfo.characterInfo[i];
+                if (pauses.TryGetValue(character.index + character.stringLength, out float pause))
+                    remainingDelay += pause;
+            }
             do
             {
                 yield return null;
@@ -353,9 +388,22 @@ public class DialogueUI : MonoBehaviour
             while (remainingDelay > 0f || settingsPaused || AudioSettingsOverlay.IsOpen);
         }
 
-        dialogueText.text = targetText;
+        RevealFullLine();
         isTyping = false;
         typingCoroutine = null;
+    }
+
+    private static Dictionary<int, float> FindLinePauses(DialoguePause[] pauses, string text)
+    {
+        if (pauses == null || pauses.Length == 0) return null;
+        var result = new Dictionary<int, float>();
+        foreach (DialoguePause pause in pauses)
+        {
+            if (pause == null || string.IsNullOrEmpty(pause.afterText) || pause.seconds <= 0f) continue;
+            int start = text.IndexOf(pause.afterText, StringComparison.Ordinal);
+            if (start >= 0) result[start + pause.afterText.Length] = pause.seconds;
+        }
+        return result;
     }
 
     private void CompleteCurrentLineInstantly()
@@ -363,9 +411,15 @@ public class DialogueUI : MonoBehaviour
         if (typingCoroutine != null)
             StopCoroutine(typingCoroutine);
 
-        dialogueText.text = fullCurrentText;
+        RevealFullLine();
         isTyping = false;
         typingCoroutine = null;
+    }
+
+    private void RevealFullLine()
+    {
+        if (useStableDialogueLayout) dialogueText.maxVisibleCharacters = int.MaxValue;
+        else dialogueText.text = fullCurrentText;
     }
 
 #if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
@@ -405,10 +459,8 @@ public class DialogueUI : MonoBehaviour
 
     private void ApplySide(DialogueSpeakerSide side)
     {
-        TextAlignmentOptions alignment =
-            side == DialogueSpeakerSide.Left
-                ? TextAlignmentOptions.Left
-                : TextAlignmentOptions.Right;
+        TextAlignmentOptions alignment = useStableDialogueLayout ? TextAlignmentOptions.TopLeft :
+            side == DialogueSpeakerSide.Left ? TextAlignmentOptions.Left : TextAlignmentOptions.Right;
 
         if (speakerNameText != null)
             speakerNameText.alignment = alignment;
@@ -428,7 +480,7 @@ public class DialogueUI : MonoBehaviour
         }
 
         if (continueHintText != null)
-            continueHintText.text = visible && !autoAdvance ? "E - Continue" : "";
+            continueHintText.text = visible && (!autoAdvance || allowManualAdvance) ? "E - Continue" : "";
     }
 
     private bool EnsureTransientCenterMessageUi()

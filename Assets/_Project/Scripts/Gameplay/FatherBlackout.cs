@@ -22,8 +22,15 @@ public sealed class FatherBlackout : MonoBehaviour
     [SerializeField] private DialogueData openingAtSink;
     [SerializeField] private DialogueData openingBeforeBlackout;
     [SerializeField] private DialogueData firstMorningDialogue;
+    [SerializeField] private FatherOpeningPresentation scriptedOpening;
+    [Header("Demo power outage")]
+    [SerializeField] private Light[] outageLights = System.Array.Empty<Light>();
+    [SerializeField] private DialogueData powerOutageDialogue;
+    [SerializeField] private Renderer powerRoomDoor;
 
     public const int BlackoutBeerCount = 4;
+    internal const int PowerOutageDay = 4;
+    private const int OpeningBeerCount = 2;
     private const int FinalDay = 5;
     private const string MainMenuScene = "MainMenu";
     private CanvasGroup overlay;
@@ -35,8 +42,13 @@ public sealed class FatherBlackout : MonoBehaviour
     private float standingCameraHeight;
     private bool openingCameraMoved;
     private bool cameraLowered;
+    private DialogueUI openingDialogueUI;
+    private bool[] lightsBeforeOutage;
+    private Light outageFill;
+    private bool powerRoomDoorOpened;
 
     public int Day { get; private set; } = 1;
+    public int DaysRemaining => FinalDay - Day + 1;
 
     private void Start()
     {
@@ -48,10 +60,46 @@ public sealed class FatherBlackout : MonoBehaviour
         standingCameraPosition = view.localPosition;
         standingCameraRotation = view.localRotation;
         standingCameraHeight = view.position.y;
-        fridge.SetDrunkenness(2);
+        fridge.SetDrunkenness(OpeningBeerCount);
+        if (scriptedOpening != null)
+        {
+            scriptedOpening.ShowCloggedSink();
+            openingDialogueUI = DialogueUI.Instance;
+            if (openingDialogueUI != null)
+                openingDialogueUI.ContinuePressedWithoutDialogue += FastForwardOpening;
+        }
         controlLocker.AcquireLock();
         sequence = StartCoroutine(PlayOpening());
     }
+
+#if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
+    private void Update()
+    {
+        if (Input.GetKeyDown(KeyCode.BackQuote)) DebugSkipOpening();
+    }
+
+    public bool DebugSkipOpening()
+    {
+        if (sequence == null || AudioSettingsOverlay.IsOpen || (Day != 1 && !(Day == 2 && cameraLowered)))
+            return false;
+
+        StopCoroutine(sequence);
+        fridge.DebugFinishOpeningPickups(fridgeShot != null ? fridgeShot.position : view.position,
+            scriptedOpening != null ? 1 : BlackoutBeerCount - OpeningBeerCount);
+        DialogueUI ui = DialogueUI.Instance;
+        DialogueData dialogue = ui != null ? ui.CurrentDialogue : null;
+        if (dialogue != null && (dialogue == openingAtStart || dialogue == openingAtFridge ||
+                                 dialogue == openingAtSink || dialogue == openingBeforeBlackout ||
+                                 (scriptedOpening != null && scriptedOpening.OwnsDialogue(dialogue))))
+            ui.DebugFinishConversation();
+
+        if (Day == 1) TryAdvanceDay();
+        if (alcoholIndicator != null) alcoholIndicator.DebugResetAfterOpening();
+        ReturnToStartingView();
+        FinishWakeup(true);
+        return true;
+    }
+#endif
 
     private void OnEnable()
     {
@@ -63,6 +111,7 @@ public sealed class FatherBlackout : MonoBehaviour
     {
         if (fridge != null) fridge.BeerDrunk -= OnBeerDrunk;
         if (sinkRepair != null) sinkRepair.RepairCompleted -= OnWorkCompleted;
+        RestorePower();
         if (sequence == null) return;
         StopCoroutine(sequence);
         EndSequence();
@@ -73,13 +122,24 @@ public sealed class FatherBlackout : MonoBehaviour
         if (overlay != null) Destroy(overlay.gameObject);
     }
 
+    private void FastForwardOpening() => scriptedOpening.FastForward = true;
+
     private void OnBeerDrunk(int count)
     {
+        if (sequence == null && scriptedOpening != null)
+            scriptedOpening.SetGameplayDistortion(playerRig.GameplayCamera, count);
         if (count == BlackoutBeerCount) BeginBlackout();
     }
 
     private IEnumerator PlayOpening()
     {
+        if (scriptedOpening != null)
+        {
+            yield return PlayScriptedOpening();
+            yield break;
+        }
+
+        // Scenes without the revised opening use the original sequence.
         yield return WaitForBlackoutBeat(.65f);
         yield return PlayOpeningDialogue(openingAtStart);
 
@@ -97,24 +157,166 @@ public sealed class FatherBlackout : MonoBehaviour
         yield return BlackOut(0f);
     }
 
-    private static IEnumerator PlayOpeningDialogue(DialogueData dialogue)
+    private IEnumerator PlayScriptedOpening()
+    {
+        EnsureOverlay();
+        overlay.gameObject.SetActive(true);
+        overlay.alpha = 1f;
+        yield return ShowDayCard();
+        yield return CutTo(sinkShot, startFromBlack: true,
+            onBlack: () => scriptedOpening.SetVision(playerRig.GameplayCamera, OpeningBeerCount));
+        yield return PlayOpeningDialogue(openingAtStart);
+        yield return PlaySinkRepairShot(firstAttempt: true);
+        yield return PlayOpeningDialogue(scriptedOpening.FirstRepairReaction);
+        yield return StandUpFromSink();
+
+        scriptedOpening.CloseSinkDoors();
+        yield return WalkToFridge();
+        yield return DrinkAtFridge(DrinkBeerOnCamera, showBeer: beer => scriptedOpening.TakeBeer(beer, view));
+        yield return PlayOpeningDialogue(openingAtFridge);
+
+        yield return PlaySinkRepairShot(firstAttempt: false);
+        yield return PlayOpeningDialogue(openingAtSink);
+
+        yield return CutTo(fridgeShot, onBlack: scriptedOpening.CloseSinkDoors);
+        yield return DrinkAtFridge(PourAndDrinkShot, () => scriptedOpening.TakeVodka(view));
+        yield return PlayOpeningDialogue(openingBeforeBlackout);
+        yield return CutTo(scriptedOpening.CouchShot, onBlack: () =>
+        {
+            scriptedOpening.ShowCouch();
+            scriptedOpening.PositionForCollapse(view);
+        });
+        yield return scriptedOpening.CollapseOntoCouch(view);
+        yield return WakeWithGhost();
+        yield return PlayOpeningDialogue(scriptedOpening.GhostArrival);
+        yield return scriptedOpening.ShowPhone(view);
+        yield return scriptedOpening.FailPin();
+        yield return PlayOpeningDialogue(scriptedOpening.FirstPinReply, scriptedOpening.FailPin(.7f));
+        yield return scriptedOpening.DropPhone(view);
+        yield return PlayOpeningDialogue(scriptedOpening.GhostConfrontation);
+        yield return BlackOut(0f, scriptedNight: true);
+    }
+
+    private IEnumerator WakeWithGhost()
+    {
+        yield return Fade(0f, 1f, .45f);
+        yield return WaitForBlackoutBeat(4f);
+        scriptedOpening.SetNight(playerRig.GameplayCamera);
+        yield return Fade(1f, .28f, .55f);
+        yield return scriptedOpening.RevealGhost();
+        yield return scriptedOpening.WakeOnCouch(view);
+        yield return Fade(.28f, 0f, .35f);
+    }
+
+    private IEnumerator PlaySinkRepairShot(bool firstAttempt)
+    {
+        yield return CutTo(scriptedOpening.SinkRepairShot);
+        yield return scriptedOpening.OpenSinkDoors();
+        yield return scriptedOpening.TryRepairWithWrench(firstAttempt);
+    }
+
+    private IEnumerator StandUpFromSink()
+    {
+        if (sinkShot == null) yield break;
+        Vector3 crouchingPosition = view.position;
+        Quaternion crouchingRotation = view.rotation;
+        Vector3 standingPosition = new Vector3(sinkShot.position.x, standingCameraHeight, sinkShot.position.z);
+        const float duration = .85f;
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            float blend = Mathf.SmoothStep(0f, 1f, elapsed / duration);
+            view.SetPositionAndRotation(Vector3.Lerp(crouchingPosition, standingPosition, blend),
+                Quaternion.Slerp(crouchingRotation, sinkShot.rotation, blend));
+            yield return null;
+        }
+        view.SetPositionAndRotation(standingPosition, sinkShot.rotation);
+        yield return WaitForBlackoutBeat(.18f);
+    }
+
+    private IEnumerator WalkToFridge()
+    {
+        if (fridgeShot == null) yield break;
+
+        Vector3 start = view.position;
+        Vector3 destination = new Vector3(fridgeShot.position.x, start.y, fridgeShot.position.z);
+        Quaternion fridgeFacing = Quaternion.LookRotation(Vector3.ProjectOnPlane(fridgeShot.forward, Vector3.up));
+        Vector3 fridgeRight = fridgeFacing * Vector3.right;
+        float sideOffset = Mathf.Clamp(Vector3.Dot(start - destination, fridgeRight), -.7f, .7f);
+        Vector3 approachPoint = destination + fridgeRight * sideOffset;
+        Quaternion startRotation = view.rotation;
+        float walkTime = Vector3.Distance(start, approachPoint) / .95f;
+        for (float elapsed = 0f; elapsed < walkTime && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            float progress = elapsed / walkTime;
+            float turn = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0f, .8f, progress));
+            view.SetPositionAndRotation(
+                Vector3.Lerp(start, approachPoint, Mathf.SmoothStep(0f, 1f, progress)),
+                Quaternion.Slerp(startRotation, fridgeFacing, turn));
+            yield return null;
+        }
+        view.SetPositionAndRotation(approachPoint, fridgeFacing);
+
+        float slideTime = Mathf.Abs(sideOffset) / 1.05f;
+        for (float elapsed = 0f; elapsed < slideTime && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            view.position = Vector3.Lerp(approachPoint, destination, Mathf.SmoothStep(0f, 1f, elapsed / slideTime));
+            yield return null;
+        }
+        view.SetPositionAndRotation(destination, fridgeFacing);
+
+        const float lookDownTime = .65f;
+        for (float elapsed = 0f; elapsed < lookDownTime && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            float blend = Mathf.SmoothStep(0f, 1f, elapsed / lookDownTime);
+            view.SetPositionAndRotation(Vector3.Lerp(destination, fridgeShot.position, blend),
+                Quaternion.Slerp(fridgeFacing, fridgeShot.rotation, blend));
+            yield return null;
+        }
+        SnapTo(fridgeShot);
+    }
+
+    private IEnumerator PourAndDrinkShot()
+    {
+        yield return scriptedOpening.TakeCup(view);
+        yield return RaiseCameraForDrink();
+        yield return PlayOpeningDialogue(scriptedOpening.BeforeShot);
+        yield return scriptedOpening.PourAndDrink(view);
+    }
+
+    private IEnumerator DrinkBeerOnCamera()
+    {
+        yield return RaiseCameraForDrink();
+        yield return scriptedOpening.DrinkBeer(view);
+    }
+
+    private IEnumerator PlayOpeningDialogue(DialogueData dialogue, IEnumerator duringDialogue = null)
     {
         DialogueUI ui = DialogueUI.Instance;
-        if (dialogue == null || ui == null || !ui.StartDialogue(new DialogueRequest(dialogue, autoAdvance: true)))
-            yield break;
+        bool started = dialogue != null && ui != null &&
+            ui.StartDialogue(new DialogueRequest(dialogue, autoAdvance: true, allowManualAdvance: scriptedOpening != null));
 
+        if (started && scriptedOpening != null) scriptedOpening.FastForward = false;
+        if (duringDialogue != null) yield return duringDialogue;
+        if (!started) yield break;
         while (ui.CurrentDialogue == dialogue && ui.IsDialogueOpen) yield return null;
     }
 
-    private IEnumerator CutTo(Transform shot)
+    private IEnumerator CutTo(Transform shot, bool startFromBlack = false, System.Action onBlack = null)
     {
         if (shot == null) yield break;
         EnsureOverlay();
         overlay.gameObject.SetActive(true);
-        yield return Fade(0f, 1f, .32f);
+        if (!startFromBlack) yield return Fade(0f, 1f, .32f);
+        else overlay.alpha = 1f;
+        SnapTo(shot);
+        onBlack?.Invoke();
+        yield return Fade(1f, 0f, .35f);
+    }
+
+    private void SnapTo(Transform shot)
+    {
         openingCameraMoved = true;
         view.SetPositionAndRotation(shot.position, shot.rotation);
-        yield return Fade(1f, 0f, .35f);
     }
 
     private IEnumerator InspectSink()
@@ -122,7 +324,7 @@ public sealed class FatherBlackout : MonoBehaviour
         Vector3 start = view.position;
         Vector3 lean = view.forward * .12f + Vector3.down * .04f;
         const float duration = 1.25f;
-        for (float elapsed = 0f; elapsed < duration; elapsed += StepTime)
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
         {
             view.position = start + lean * Mathf.Sin(Mathf.PI * elapsed / duration);
             yield return null;
@@ -130,14 +332,19 @@ public sealed class FatherBlackout : MonoBehaviour
         view.position = start;
     }
 
-    private IEnumerator DrinkAtFridge()
+    private IEnumerator DrinkAtFridge(System.Func<IEnumerator> beforeDrink = null,
+        System.Func<IEnumerator> takeShotProps = null, System.Func<Transform, IEnumerator> showBeer = null)
     {
         int before = fridge.BeersDrunk;
-        yield return fridge.DrinkForOpening(view, RaiseCameraForDrink);
+        yield return fridge.DrinkForOpening(view, beforeDrink ?? RaiseCameraForDrink, takeShotProps, showBeer,
+            scriptedOpening != null ? () => StepTime : null);
         if (fridge.BeersDrunk <= before) yield break;
 
         if (alcoholIndicator != null) alcoholIndicator.EmphasizeDrink();
-        yield return WaitForBlackoutBeat(1.1f);
+        if (scriptedOpening != null)
+            yield return scriptedOpening.EaseIntoVision(playerRig.GameplayCamera, fridge.BeersDrunk);
+        else
+            yield return WaitForBlackoutBeat(1.1f);
     }
 
     private IEnumerator RaiseCameraForDrink()
@@ -145,7 +352,7 @@ public sealed class FatherBlackout : MonoBehaviour
         Vector3 start = view.position;
         Vector3 standing = new Vector3(start.x, standingCameraHeight, start.z);
         const float duration = .75f;
-        for (float elapsed = 0f; elapsed < duration; elapsed += StepTime)
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
         {
             view.position = Vector3.Lerp(start, standing, Mathf.SmoothStep(0f, 1f, elapsed / duration));
             yield return null;
@@ -167,13 +374,25 @@ public sealed class FatherBlackout : MonoBehaviour
     private void OnWorkCompleted()
     {
         if (sequence != null || controlLocker == null || !StoryAccess.Allows(this, StoryId.Father)) return;
-        if (TryAdvanceDay()) return;
+        if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Sink && scriptedOpening != null)
+            scriptedOpening.ApplySinkResult(sinkRepair.Result);
+        if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Power)
+            RestorePower();
+        if (TryAdvanceDay())
+        {
+            if (scriptedOpening != null)
+            {
+                controlLocker.AcquireLock();
+                sequence = StartCoroutine(ShowNextDayAfterWork());
+            }
+            return;
+        }
 
         controlLocker.AcquireLock();
         sequence = StartCoroutine(ReturnToMenu());
     }
 
-    private IEnumerator BlackOut(float leadIn)
+    private IEnumerator BlackOut(float leadIn, bool scriptedNight = false)
     {
         yield return WaitForBlackoutBeat(leadIn);
         EnsureOverlay();
@@ -182,7 +401,7 @@ public sealed class FatherBlackout : MonoBehaviour
         overlay.gameObject.SetActive(true);
         yield return Fade(0f, 1f, .65f);
 
-        caption.text = "I drank too much.";
+        if (!scriptedNight) caption.text = "I drank too much.";
         yield return WaitForBlackoutBeat(1.8f);
 
         bool openingBlackout = Day == 1;
@@ -192,28 +411,64 @@ public sealed class FatherBlackout : MonoBehaviour
             yield break;
         }
 
-        RestoreOpeningCamera();
-        playerRig.ReturnToStart();
-        view = playerRig.GameplayCamera.transform;
+        if (scriptedNight) scriptedOpening.Clear();
+        ReturnToStartingView();
         Vector3 drop = Vector3.down * wakeCameraDrop;
         if (view.parent != null) drop = view.parent.InverseTransformVector(drop);
         Vector3 wakingPosition = standingCameraPosition + drop;
         view.localPosition = wakingPosition;
         cameraLowered = true;
 
-        caption.text = $"Day {Day}\nI lost a day.";
-        yield return WaitForBlackoutBeat(2.3f);
+        if (scriptedOpening != null)
+            yield return ShowDayCard();
+        else
+        {
+            caption.text = $"Day {Day}\nI lost a day.";
+            yield return WaitForBlackoutBeat(2.3f);
+        }
         yield return Fade(1f, 0f, .7f);
         yield return WaitForBlackoutBeat(.45f);
 
         const float riseTime = 1.1f;
-        for (float elapsed = 0f; elapsed < riseTime; elapsed += StepTime)
+        for (float elapsed = 0f; elapsed < riseTime && StepTime != float.MaxValue; elapsed += StepTime)
         {
             view.localPosition = Vector3.Lerp(wakingPosition, standingCameraPosition,
                 Mathf.SmoothStep(0f, 1f, elapsed / riseTime));
             yield return null;
         }
 
+        if (Day == PowerOutageDay) yield return PlayOpeningDialogue(powerOutageDialogue);
+        FinishWakeup(openingBlackout);
+    }
+
+    private IEnumerator ShowNextDayAfterWork()
+    {
+        EnsureOverlay();
+        overlay.gameObject.SetActive(true);
+        yield return Fade(0f, 1f, .5f);
+        yield return ShowDayCard();
+        yield return Fade(1f, 0f, .7f);
+        if (Day == PowerOutageDay) yield return PlayOpeningDialogue(powerOutageDialogue);
+        EndSequence();
+    }
+
+    private IEnumerator ShowDayCard()
+    {
+        string remaining = Day == FinalDay ? "Last day" : $"{DaysRemaining} days remaining";
+        caption.text = $"Day {Day}\n<size=70%>{remaining}</size>";
+        yield return WaitForBlackoutBeat(2.3f);
+        caption.text = string.Empty;
+    }
+
+    private void ReturnToStartingView()
+    {
+        RestoreOpeningCamera();
+        playerRig.ReturnToStart();
+        view = playerRig.GameplayCamera.transform;
+    }
+
+    private void FinishWakeup(bool openingBlackout)
+    {
         if (openingBlackout && firstMorningDialogue != null)
             DialogueUI.Instance?.StartDialogue(firstMorningDialogue, true);
         EndSequence();
@@ -225,6 +480,9 @@ public sealed class FatherBlackout : MonoBehaviour
 
         Day++;
         if (fridge != null) fridge.SetDrunkenness(0);
+        if (scriptedOpening != null) scriptedOpening.ClearVision();
+        if (Day == PowerOutageDay && sinkRepair != null && sinkRepair.HasChapterJobs)
+            BeginPowerOutage();
         UpdateDayCounter();
         return true;
     }
@@ -236,7 +494,98 @@ public sealed class FatherBlackout : MonoBehaviour
         caption.text = string.Empty;
         overlay.gameObject.SetActive(true);
         if (overlay.alpha < 1f) yield return Fade(overlay.alpha, 1f, .55f);
+        if (sinkRepair != null && sinkRepair.HasChapterJobs)
+        {
+            int completed = sinkRepair.CompletedJobs;
+            string heading = completed == 4 ? "All four jobs done" : "The week is over";
+            caption.rectTransform.sizeDelta = new Vector2(1000f, 420f);
+            caption.text = $"{heading}\n<size=65%>{completed} of 4 jobs completed\n\n" +
+                $"{sinkRepair.BuildChecklist(showPower: true)}\n\nE - Return to menu</size>";
+            for (float elapsed = 0f; elapsed < 8f; elapsed += StepTime)
+            {
+                if (elapsed >= 1f && StepTime > 0f && Input.GetKeyDown(KeyCode.E)) break;
+                yield return null;
+            }
+        }
+        RestorePower();
         SceneManager.LoadScene(MainMenuScene);
+    }
+
+    private void BeginPowerOutage()
+    {
+        lightsBeforeOutage = new bool[outageLights.Length];
+        for (int i = 0; i < outageLights.Length; i++)
+        {
+            Light light = outageLights[i];
+            if (light == null) continue;
+            lightsBeforeOutage[i] = light.enabled;
+            light.enabled = false;
+        }
+
+        outageFill = new GameObject("Outage Ambient Fill").AddComponent<Light>();
+        outageFill.transform.SetParent(transform, false);
+        outageFill.transform.rotation = Quaternion.Euler(57f, 55f, 0f);
+        outageFill.type = LightType.Directional;
+        outageFill.color = new Color(.63f, .73f, .90f);
+        outageFill.intensity = .18f;
+        scriptedOpening?.SetSinkLighting(powered: false);
+    }
+
+    private void LateUpdate()
+    {
+        if (powerRoomDoor == null) return;
+        DialogueUI ui = DialogueUI.Instance;
+        if (ui == null) return;
+
+        bool canOpen = !powerRoomDoorOpened && playerRig.CanInteract && !ui.IsDialogueOpen &&
+            InteractionAim.TryCreate(playerRig, 2f, out InteractionAim aim) && aim.Sees(powerRoomDoor.transform);
+        ui.SetPromptVisible(this, canOpen, "E - Open the power room");
+        if (canOpen && Input.GetKeyDown(KeyCode.E) && !Input.GetKeyDown(KeyCode.Escape))
+        {
+            ui.SetPromptVisible(this, false);
+            StartCoroutine(OpenPowerRoomDoor());
+        }
+    }
+
+    private IEnumerator OpenPowerRoomDoor()
+    {
+        powerRoomDoorOpened = true;
+        Transform leaf = powerRoomDoor.transform;
+        Bounds closedBounds = powerRoomDoor.bounds;
+        // Door 1 faces the hallway across X. Its hinge is on the +Z edge.
+        Vector3 hinge = new Vector3(closedBounds.center.x, leaf.position.y, closedBounds.max.z);
+        Vector3 closedOffset = leaf.position - hinge;
+        Quaternion closedRotation = leaf.rotation;
+        const float duration = .7f;
+        const float swingIntoHouse = 88f;
+
+        for (float elapsed = 0f; elapsed < duration; elapsed += StepTime)
+        {
+            SetAngle(Mathf.SmoothStep(0f, swingIntoHouse, elapsed / duration));
+            yield return null;
+        }
+        SetAngle(swingIntoHouse);
+
+        void SetAngle(float angle)
+        {
+            Quaternion swing = Quaternion.AngleAxis(angle, Vector3.up);
+            leaf.SetPositionAndRotation(hinge + swing * closedOffset, swing * closedRotation);
+        }
+    }
+
+    private void RestorePower()
+    {
+        if (lightsBeforeOutage == null) return;
+        for (int i = 0; i < outageLights.Length; i++)
+            if (outageLights[i] != null) outageLights[i].enabled = lightsBeforeOutage[i];
+        lightsBeforeOutage = null;
+        if (outageFill != null)
+        {
+            outageFill.enabled = false;
+            Destroy(outageFill.gameObject);
+            outageFill = null;
+        }
+        scriptedOpening?.SetSinkLighting(powered: true);
     }
 
     private void UpdateDayCounter()
@@ -246,6 +595,14 @@ public sealed class FatherBlackout : MonoBehaviour
 
     private void EndSequence()
     {
+        if (openingDialogueUI != null)
+            openingDialogueUI.ContinuePressedWithoutDialogue -= FastForwardOpening;
+        openingDialogueUI = null;
+        if (scriptedOpening != null)
+        {
+            scriptedOpening.FastForward = false;
+            scriptedOpening.Clear();
+        }
         RestoreOpeningCamera();
         if (cameraLowered && view != null) view.localPosition = standingCameraPosition;
         cameraLowered = false;
@@ -262,16 +619,17 @@ public sealed class FatherBlackout : MonoBehaviour
         openingCameraMoved = false;
     }
 
-    private static float StepTime => AudioSettingsOverlay.IsOpen ? 0f : Time.unscaledDeltaTime;
+    private float StepTime => AudioSettingsOverlay.IsOpen ? 0f :
+        scriptedOpening != null && scriptedOpening.FastForward ? float.MaxValue : Time.unscaledDeltaTime;
 
-    private static IEnumerator WaitForBlackoutBeat(float seconds)
+    private IEnumerator WaitForBlackoutBeat(float seconds)
     {
-        for (float elapsed = 0f; elapsed < seconds; elapsed += StepTime) yield return null;
+        for (float elapsed = 0f; elapsed < seconds && StepTime != float.MaxValue; elapsed += StepTime) yield return null;
     }
 
     private IEnumerator Fade(float from, float to, float duration)
     {
-        for (float elapsed = 0f; elapsed < duration; elapsed += StepTime)
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
         {
             overlay.alpha = Mathf.SmoothStep(from, to, elapsed / duration);
             yield return null;

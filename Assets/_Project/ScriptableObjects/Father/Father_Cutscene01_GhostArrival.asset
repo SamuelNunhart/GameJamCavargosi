@@ -38,7 +38,7 @@ MonoBehaviour:
       seconds: 0.27
     - afterText: Not yet.
       seconds: 0.36
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 13166f0798b4a214e9633bd06d8b3ef6, type: 3}
   - speakerName: Father
     text: "HOW DO YOU KNOW MY NAME? No, I don\u2019t care! You know what? I\u2019m
       calling the police!"

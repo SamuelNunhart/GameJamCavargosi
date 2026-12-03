@@ -27,7 +27,7 @@ MonoBehaviour:
     pauses:
     - afterText: a real threat,
       seconds: 0.15
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 1ae28d92dcfc9fc4dbcad037274e6b8b, type: 3}
   - speakerName: Father
     text: I was trying to protect them. I just dropped the damn phone.
     side: 1
@@ -44,7 +44,7 @@ MonoBehaviour:
     pauses:
     - afterText: PIN wrong twice, Robert.
       seconds: 0.32
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: d7f5f061bf27df54ca0bcd251af55117, type: 3}
   - speakerName: Ghost
     text: Why are you doing this to them? To yourself?
     side: 0
@@ -52,7 +52,7 @@ MonoBehaviour:
     pauses:
     - afterText: Why are you doing this to them?
       seconds: 0.46
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 08bb1166cdaf8fe4e8031ead58cb297c, type: 3}
   - speakerName: Father
     text: "I\u2019m not doing anything wrong!"
     side: 1
@@ -64,7 +64,7 @@ MonoBehaviour:
     side: 0
     minimumReadHold: 0
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 40a91c7f2f02b86459a5cd0f9466c7dd, type: 3}
   - speakerName: Father
     text: A few beers never hurt anybody.
     side: 1
@@ -76,7 +76,7 @@ MonoBehaviour:
     side: 0
     minimumReadHold: 0
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: b56ae18d7ae1a2342ad20d26ba1fd6be, type: 3}
   - speakerName: Father
     text: "It\u2019s just a few beers! Unlike what she is doing!"
     side: 1
@@ -92,7 +92,7 @@ MonoBehaviour:
     pauses:
     - afterText: She?
       seconds: 0.2
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 71f00a74f3d9cc84bbdb87abf2455a9e, type: 3}
   - speakerName: Father
     text: "You see anyone else around here feeding the slot machines with our money?
       I sure as hell don\u2019t!"
@@ -112,7 +112,7 @@ MonoBehaviour:
       seconds: 0.38
     - afterText: However, tonight,
       seconds: 0.12
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 7e23e4ea96057bc439899335ef525b03, type: 3}
   - speakerName: Father
     text: "Are you bloody serious? She\u2014"
     side: 1
@@ -131,7 +131,7 @@ MonoBehaviour:
       seconds: 0.19
     - afterText: "She\u2019s next on my list."
       seconds: 0.28
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 9223121b96452ff49b8b81ed6e0d903e, type: 3}
   - speakerName: Father
     text: All right? What do you want from me?!
     side: 1
@@ -153,7 +153,7 @@ MonoBehaviour:
       seconds: 0.28
     - afterText: But tomorrow morning,
       seconds: 0.14
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: de55acea447150442856c0dd73179f29, type: 3}
   - speakerName: Father
     text: "Wait, so I can\u2019t drink?"
     side: 1
@@ -171,7 +171,7 @@ MonoBehaviour:
       seconds: 0.39
     - afterText: But once you start,
       seconds: 0.15
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 0ccdcdc018c56a545a61a545ce1fcd86, type: 3}
   - speakerName: Father
     text: Bullshit. I can stop whenever I like.
     side: 1
@@ -190,7 +190,7 @@ MonoBehaviour:
       seconds: 0.32
     - afterText: When you wake up,
       seconds: 0.14
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: ddc8d5539dcfc534c965ab04ceea086d, type: 3}
   - speakerName: Father
     text: "You\u2019re a real weirdo, you know that?"
     side: 1
@@ -202,7 +202,7 @@ MonoBehaviour:
     side: 0
     minimumReadHold: 0
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: b37b986140c97154781f29d6145c9380, type: 3}
   - speakerName: Father
     text: "Whatever\u2026"
     side: 1

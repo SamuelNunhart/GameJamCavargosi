@@ -22,7 +22,7 @@
 
 **FATHER:** Damned sink! Screw this! It’s late anyway. I should get some sleep. I’ll get a shot to sleep better.
 
-*Father opens the fridge again and takes out a bottle of vodka and a cup.*
+*Father opens the fridge again, takes out the vodka and picks up a cup from the counter.*
 
 **FATHER:** No more than two shots…
 
@@ -102,7 +102,93 @@
 
 *Father drifts to sleep.*
 
-## Cutscene 02
+## Cutscene 02 – Day 02
+
+*Father wakes up the next morning.*
+
+**GHOST:** You drank until you passed out. The sink's still blocked.
+
+**GHOST:** You've got four days left this week.
+
+**FATHER:** I should give the sink another try.
+
+> Gameplay note · Control returns to the player. The fridge checklist tracks the sink, dinner and bike tasks. The power task is added on Day 4. Washing the dishes becomes available once the sink drains, including after an imperfect fix.
+
+## Optional dialogue during playable days
+
+### Fridge checklist reminder
+
+*Father has been idle and hasn’t read the list yet.*
+
+**FATHER:** What was I supposed to do today? I left the list on the fridge.
+
+### Sink repair hint
+
+*Father starts working under the sink. He can say this once, when he has had fewer than three beers.*
+
+**FATHER:** I should take off the first nut and the one by the wall. That middle one can stay put.
+
+### Painting reflection
+
+*Father looks at the painting.*
+
+**FATHER:** I haven't stopped to look at this in a long time.
+
+**FATHER:** There are things here I still need to face.
+
+### Sleep reminder
+
+*Father finishes the day’s main task and steps away from it.*
+
+**FATHER:** That's enough for today. I'd better get some sleep.
+
+> Gameplay note · A blackout uses up the day. The screen reads “I drank too much.” Unfinished tasks remain available on a later day.
+
+## Cutscene 04 – Day 04
+
+*The lights go out at the start of the fourth day.*
+
+**FATHER:** The lights are out. I should check the fuse box.
+
+> Gameplay note · The outage makes the power repair minigame available. Each room stays dark until Father restores its circuit. The outage happens on Day 4 even if Father lost an earlier day to a blackout. With one main task per day, a lost day leaves too little time to finish every task by Sunday.
+
+## Endings
+
+*At the end of Day 5, Father reflects on the week from the couch. One version plays based on his drinking during the playable days and the work he got done.*
+
+### Sober, good week
+
+**FATHER:** I kept reaching for the fridge out of habit. This week, I left it shut.
+
+**FATHER:** I got the work done, and I was here for my family. I want to do that again tomorrow.
+
+### Sober, unfinished work
+
+**FATHER:** There are still things I need to finish. I used to take that as a reason to give up.
+
+**FATHER:** I stayed sober this week. Tomorrow I'll pick up where I left off.
+
+### Drank, good week
+
+**FATHER:** I got a lot done this week. I know I could have done it without reaching for a drink.
+
+**FATHER:** Next time I feel stuck, I think I'll ask for a hand.
+
+### Drank, mixed week
+
+**FATHER:** Some of the work will hold. The rest is going to fall to somebody else if I leave it this way.
+
+**FATHER:** I kept saying I'd get to it tomorrow. I owe them more than that.
+
+### Drank, rough week
+
+**FATHER:** I said I'd take care of things this week. I can still see how much I left for everyone else.
+
+**FATHER:** I need to tell them what happened. Then I need to ask for help.
+
+## Alternate Day 02 dialogue (draft)
+
+*This version is kept for future revision. The game uses the shorter morning exchange above.*
 
 *Father wakes up the next day. The whole family is already gone – off to work or school.*
 
@@ -117,27 +203,5 @@
 **FATHER:** …
 
 **FATHER:** …I guess I could give the sink another try.
-
-> Gameplay note · Control returns to the player.
-
-> [The dishes unlock on a later day once the sink can drain, even if the repair was imperfect.]
-
-> [The checklist on the fridge shows task status and marks completed tasks.]
-
-## Cutscene 03 – Day 02
-
-> [Planned follow-up task: make dinner. The requirements for unlocking it are still open.]
-
-> [If the sink is still clogged after a repair attempt or blackout, Father can retry it on a later day. The dishes stay locked.]
-
-> [Father can still drink. A blackout costs a day, and any unfinished task remains available to retry.]
-
-## Cutscene 04 – Day 04
-
-*The lights go out at the start of the fourth day.*
-
-**FATHER:** The lights are out. I should check the fuse box.
-
-> Gameplay note · The outage makes the power repair minigame available. The house lights stay off until Father restores the power. The outage happens on Day 4 even if Father lost an earlier day to a blackout. With one main task per day, a lost day leaves too little time to finish every task by Sunday.
 
 # TP: Mother’s story

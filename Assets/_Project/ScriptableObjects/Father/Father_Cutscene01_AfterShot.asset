@@ -14,11 +14,12 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "That really… hit… the spot…"
+    text: "That really\u2026 hit\u2026 the spot\u2026"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "That really…"
+    - afterText: "That really\u2026"
       seconds: 0.26
-    - afterText: "hit…"
+    - afterText: "hit\u2026"
       seconds: 0.42
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 0aa7944b4a088334c962df9021dd9d45, type: 3}

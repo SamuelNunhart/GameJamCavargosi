@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "You can’t be serious!"
+    text: "You can\u2019t be serious!"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: ee9d797702d2edb4f8a55401aa87b360, type: 3}

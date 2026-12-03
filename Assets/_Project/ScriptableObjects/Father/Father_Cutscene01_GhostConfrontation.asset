@@ -14,158 +14,198 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "Shit!"
+    text: Shit!
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 08fc605c9cae68c46b2b485855192a48, type: 3}
   - speakerName: Ghost
-    text: "If I were a real threat, you and your family would be in danger because of you."
+    text: If I were a real threat, you and your family would be in danger because
+      of you.
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "a real threat,"
+    - afterText: a real threat,
       seconds: 0.15
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "I was trying to protect them. I just dropped the damn phone."
+    text: I was trying to protect them. I just dropped the damn phone.
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "I was trying to protect them."
+    - afterText: I was trying to protect them.
       seconds: 0.24
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 924b4caa6a61fe64b9b3b1719471baa0, type: 3}
   - speakerName: Ghost
-    text: "You’d already gotten the PIN wrong twice, Robert. You’re too drunk to call for help."
+    text: "You\u2019d already gotten the PIN wrong twice, Robert. You\u2019re too
+      drunk to call for help."
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "PIN wrong twice, Robert."
+    - afterText: PIN wrong twice, Robert.
       seconds: 0.32
     voiceClip: {fileID: 0}
   - speakerName: Ghost
-    text: "Why are you doing this to them? To yourself?"
+    text: Why are you doing this to them? To yourself?
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "Why are you doing this to them?"
+    - afterText: Why are you doing this to them?
       seconds: 0.46
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "I’m not doing anything wrong!"
+    text: "I\u2019m not doing anything wrong!"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 3bd8886cc81873e4fa6724e7044f7b1b, type: 3}
   - speakerName: Ghost
-    text: "So you don’t think drinking every day is wrong?"
+    text: "So you don\u2019t think drinking every day is wrong?"
     side: 0
+    minimumReadHold: 0
+    pauses: []
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "A few beers never hurt anybody."
+    text: A few beers never hurt anybody.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 9e6713fda53a1634da7016da79c64fb9, type: 3}
   - speakerName: Ghost
-    text: "Is that what you tell yourself?"
+    text: Is that what you tell yourself?
     side: 0
+    minimumReadHold: 0
+    pauses: []
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "It’s just a few beers! Unlike what she is doing!"
+    text: "It\u2019s just a few beers! Unlike what she is doing!"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "It’s just a few beers!"
+    - afterText: "It\u2019s just a few beers!"
       seconds: 0.19
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: e7dc145ea1fd467458865a76dacaf9e0, type: 3}
   - speakerName: Ghost
-    text: "She? You mean your wife?"
+    text: She? You mean your wife?
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "She?"
+    - afterText: She?
       seconds: 0.2
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "You see anyone else around here feeding the slot machines with our money? I sure as hell don’t!"
+    text: "You see anyone else around here feeding the slot machines with our money?
+      I sure as hell don\u2019t!"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "with our money?"
+    - afterText: with our money?
       seconds: 0.18
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 2f15d31f31f3a1e43abd155178747e68, type: 3}
   - speakerName: Ghost
-    text: "I’m sorry to hear that. However, tonight, I’m here because of you."
+    text: "I\u2019m sorry to hear that. However, tonight, I\u2019m here because of
+      you."
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "I’m sorry to hear that."
+    - afterText: "I\u2019m sorry to hear that."
       seconds: 0.38
-    - afterText: "However, tonight,"
+    - afterText: However, tonight,
       seconds: 0.12
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "Are you bloody serious? She—"
+    text: "Are you bloody serious? She\u2014"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "Are you bloody serious?"
+    - afterText: Are you bloody serious?
       seconds: 0.11
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 2e43a9127b7d074428ced2cd3a9c7d10, type: 3}
   - speakerName: Ghost
-    text: "Don’t worry. She’s next on my list. I promise to pay her a visit as well."
+    text: "Don\u2019t worry. She\u2019s next on my list. I promise to pay her a visit
+      as well."
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "Don’t worry."
+    - afterText: "Don\u2019t worry."
       seconds: 0.19
-    - afterText: "She’s next on my list."
+    - afterText: "She\u2019s next on my list."
       seconds: 0.28
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "All right? What do you want from me?!"
+    text: All right? What do you want from me?!
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "All right?"
+    - afterText: All right?
       seconds: 0.27
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 814738750b69b5d479da5c615b73ed22, type: 3}
   - speakerName: Ghost
-    text: "I want you to take care of your family just like you used to. Not right now. But tomorrow morning, you should take care of the house, without alcohol, of course."
+    text: I want you to take care of your family just like you used to. Not right
+      now. But tomorrow morning, you should take care of the house, without alcohol,
+      of course.
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "just like you used to."
+    - afterText: just like you used to.
       seconds: 0.32
-    - afterText: "Not right now."
+    - afterText: Not right now.
       seconds: 0.28
-    - afterText: "But tomorrow morning,"
+    - afterText: But tomorrow morning,
       seconds: 0.14
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "Wait, so I can’t drink?"
+    text: "Wait, so I can\u2019t drink?"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "Wait,"
+    - afterText: Wait,
       seconds: 0.17
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: c4335857f436d5344a3ac98ee8c59124, type: 3}
   - speakerName: Ghost
-    text: "You can. But once you start, you know you have a hard time stopping."
+    text: You can. But once you start, you know you have a hard time stopping.
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "You can."
+    - afterText: You can.
       seconds: 0.39
-    - afterText: "But once you start,"
+    - afterText: But once you start,
       seconds: 0.15
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "Bullshit. I can stop whenever I like."
+    text: Bullshit. I can stop whenever I like.
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "Bullshit."
+    - afterText: Bullshit.
       seconds: 0.17
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 51232d14205b38542bd9ffefd92e48d7, type: 3}
   - speakerName: Ghost
-    text: "I’ll let you sleep, but don’t forget what I have just told you. When you wake up, I’ll be around, watching."
+    text: "I\u2019ll let you sleep, but don\u2019t forget what I have just told you.
+      When you wake up, I\u2019ll be around, watching."
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "what I have just told you."
+    - afterText: what I have just told you.
       seconds: 0.32
-    - afterText: "When you wake up,"
+    - afterText: When you wake up,
       seconds: 0.14
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "You’re a real weirdo, you know that?"
+    text: "You\u2019re a real weirdo, you know that?"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 41c070e28c7f2c44189520bbb2ff95d6, type: 3}
   - speakerName: Ghost
-    text: "Sweet dreams, Robert."
+    text: Sweet dreams, Robert.
     side: 0
+    minimumReadHold: 0
+    pauses: []
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "Whatever…"
+    text: "Whatever\u2026"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: c139d513403f6fa42a77d998e3e52979, type: 3}

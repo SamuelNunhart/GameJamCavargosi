@@ -11,9 +11,11 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2846490e87135c94c80c2665f6defa8e, type: 3}
   m_Name: Father_Cutscene01_FirstRepairReaction
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "God damnit."
+    text: God damnit.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 0eff0785f4ecd2c41b5853e266c1ffb4, type: 3}

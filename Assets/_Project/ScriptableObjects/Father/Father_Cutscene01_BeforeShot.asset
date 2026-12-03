@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "No more than two shots…"
+    text: "No more than two shots\u2026"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 62fa4347c636c6f4c9bbd8162fed1d00, type: 3}

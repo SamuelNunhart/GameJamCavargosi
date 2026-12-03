@@ -14,6 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "Why won’t this thing drain?"
+    text: "Why won\u2019t this thing drain?"
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: fa2481d2f4523374590cdd103de47388, type: 3}

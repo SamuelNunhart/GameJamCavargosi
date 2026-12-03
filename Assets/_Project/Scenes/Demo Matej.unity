@@ -5267,7 +5267,7 @@ MonoBehaviour:
   endingQuestionFontSize: 72
   endingQuestionColor: {r: 0, g: 0.3622446, b: 1, a: 1}
   playerViewTransform: {fileID: 1429301928}
-  playerControlLocker: {fileID: 0}
+  playerControlLocker: {fileID: 270100017}
   playerMovement: {fileID: 2271036429879105431}
   playerLook: {fileID: 2271036429879105430}
   minigameViewPoint: {fileID: 760314793}
@@ -12013,6 +12013,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: a92dcc5865e69af40ba11de8e892f2ad, type: 3}
   m_Name: 
   m_EditorClassIdentifier: 
+  previewFatherOnPlay: 0
   arthurPlayer: {fileID: 2271036429879105428}
   fatherPlayer: {fileID: 270100016}
   dialogue: {fileID: 2070627443}
@@ -23217,7 +23218,6 @@ SceneRoots:
   - {fileID: 737076982}
   - {fileID: 2271036429879105427}
   - {fileID: 716153978}
-  - {fileID: 1258341157}
   - {fileID: 1734890966}
   - {fileID: 1709980707}
   - {fileID: 1221782528}
@@ -23229,6 +23229,7 @@ SceneRoots:
   - {fileID: 1326889337}
   - {fileID: 1416942381}
   - {fileID: 676042491}
+  - {fileID: 1258341157}
   - {fileID: 620322555}
   - {fileID: 2049947119}
   - {fileID: 1786553617}

@@ -14,35 +14,41 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Ghost
-    text: "You never did get that sink to drain."
+    text: You never did get that sink to drain.
     side: 0
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 9266470a475085b46ad01a89bb3378f8, type: 3}
   - speakerName: Father
-    text: "What…? WHO ARE YOU?! GET OUT OF MY HOUSE!"
+    text: "What\u2026? WHO ARE YOU?! GET OUT OF MY HOUSE!"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "What…?"
+    - afterText: "What\u2026?"
       seconds: 0.38
-    - afterText: "WHO ARE YOU?!"
+    - afterText: WHO ARE YOU?!
       seconds: 0.16
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 7dd83393c571d8d4e85dfbd3413144a3, type: 3}
   - speakerName: Ghost
-    text: "I cannot leave. Not yet. I’m here to help you, Robert."
+    text: "I cannot leave. Not yet. I\u2019m here to help you, Robert."
     side: 0
+    minimumReadHold: 0
     pauses:
-    - afterText: "I cannot leave."
+    - afterText: I cannot leave.
       seconds: 0.27
-    - afterText: "Not yet."
+    - afterText: Not yet.
       seconds: 0.36
     voiceClip: {fileID: 0}
   - speakerName: Father
-    text: "HOW DO YOU KNOW MY NAME? No, I don’t care! You know what? I’m calling the police!"
+    text: "HOW DO YOU KNOW MY NAME? No, I don\u2019t care! You know what? I\u2019m
+      calling the police!"
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "HOW DO YOU KNOW MY NAME?"
+    - afterText: HOW DO YOU KNOW MY NAME?
       seconds: 0.17
-    - afterText: "No, I don’t care!"
+    - afterText: "No, I don\u2019t care!"
       seconds: 0.16
-    - afterText: "You know what?"
+    - afterText: You know what?
       seconds: 0.31
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: eb09d87139aa15745b1c5e67be706eea, type: 3}

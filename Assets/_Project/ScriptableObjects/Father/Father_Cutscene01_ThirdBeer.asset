@@ -14,9 +14,10 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "Ahh, that’s better."
+    text: "Ahh, that\u2019s better."
     side: 1
+    minimumReadHold: 0
     pauses:
-    - afterText: "Ahh,"
+    - afterText: Ahh,
       seconds: 0.16
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: e14bbd6f2cc1d9949934554541b31427, type: 3}

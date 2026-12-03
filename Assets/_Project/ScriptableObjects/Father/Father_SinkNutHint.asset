@@ -14,8 +14,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "I should take off the first nut and the one by the wall. That middle one can stay put."
+    text: I should take off the first nut and the one by the wall. That middle one
+      can stay put.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 3e50282efb8e0334b94c38ae754783bc, type: 3}

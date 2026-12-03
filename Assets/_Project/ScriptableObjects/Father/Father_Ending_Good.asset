@@ -14,14 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "I got a lot done this week. I know I could have done it without reaching for a drink."
+    text: I got a lot done this week. I know I could have done it without reaching
+      for a drink.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 564161368e0a7824b9a2615e909fb853, type: 3}
   - speakerName: Father
-    text: "Next time I feel stuck, I think I'll ask for a hand."
+    text: Next time I feel stuck, I think I'll ask for a hand.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: b3d54aea57345fa4aaf8ee0fd2e1958f, type: 3}

@@ -14,14 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "I kept reaching for the fridge out of habit. This week, I left it shut."
+    text: I kept reaching for the fridge out of habit. This week, I left it shut.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: d3a22fc2764389549855339c456e7084, type: 3}
   - speakerName: Father
-    text: "I got the work done, and I was here for my family. I want to do that again tomorrow."
+    text: I got the work done, and I was here for my family. I want to do that again
+      tomorrow.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 60dad2a963c2c59449567c8d8a62ace3, type: 3}

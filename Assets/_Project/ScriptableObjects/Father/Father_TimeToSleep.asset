@@ -16,4 +16,6 @@ MonoBehaviour:
   - speakerName: Father
     text: That's enough for today. I'd better get some sleep.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: abd0aa8825c51234b9bc5d191c974f84, type: 3}

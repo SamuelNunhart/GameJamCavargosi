@@ -14,14 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "There are still things I need to finish. I used to take that as a reason to give up."
+    text: There are still things I need to finish. I used to take that as a reason
+      to give up.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: c7d9d390f34a6f44bbdd939be3b7b480, type: 3}
   - speakerName: Father
-    text: "I stayed sober this week. Tomorrow I'll pick up where I left off."
+    text: I stayed sober this week. Tomorrow I'll pick up where I left off.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 97e53332f7b586b4088f40407a134793, type: 3}

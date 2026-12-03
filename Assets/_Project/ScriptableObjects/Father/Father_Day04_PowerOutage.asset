@@ -11,12 +11,13 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 2846490e87135c94c80c2665f6defa8e, type: 3}
   m_Name: Father_Day04_PowerOutage
-  m_EditorClassIdentifier:
+  m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "The lights are out. I should check the fuse box."
+    text: The lights are out. I should check the fuse box.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
     pauses:
-    - afterText: "The lights are out."
+    - afterText: The lights are out.
       seconds: 0.26
+    voiceClip: {fileID: 8300000, guid: f5f2aea30bd992948ad5733422d3c590, type: 3}

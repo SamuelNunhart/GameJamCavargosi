@@ -16,12 +16,18 @@ MonoBehaviour:
   - speakerName: Ghost
     text: You drank until you passed out. The sink's still blocked.
     side: 0
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 25b676554b2f73a4badf4e24add8f68d, type: 3}
   - speakerName: Ghost
     text: You've got four days left this week.
     side: 0
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: a623a96d63c898a41a7feed458a29d15, type: 3}
   - speakerName: Father
     text: I should give the sink another try.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: f2fdf86a716726645a5545247593300c, type: 3}

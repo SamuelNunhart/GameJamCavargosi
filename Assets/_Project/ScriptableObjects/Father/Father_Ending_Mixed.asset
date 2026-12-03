@@ -14,14 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "Some of the work will hold. The rest is going to fall to somebody else if I leave it this way."
+    text: Some of the work will hold. The rest is going to fall to somebody else
+      if I leave it this way.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 266858b26b562ef4da7e717361712bf5, type: 3}
   - speakerName: Father
-    text: "I kept saying I'd get to it tomorrow. I owe them more than that."
+    text: I kept saying I'd get to it tomorrow. I owe them more than that.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 34623efca155a924ebeac4e7e54248b1, type: 3}

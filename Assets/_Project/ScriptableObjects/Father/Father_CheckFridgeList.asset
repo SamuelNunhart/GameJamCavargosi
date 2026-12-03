@@ -14,8 +14,8 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "What was I supposed to do today? I left the list on the fridge."
+    text: What was I supposed to do today? I left the list on the fridge.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 1715075df96454a4eb00d8d26c871756, type: 3}

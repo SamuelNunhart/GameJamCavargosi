@@ -16,8 +16,12 @@ MonoBehaviour:
   - speakerName: Father
     text: I haven't stopped to look at this in a long time.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 459dca68a12b81141824a518f251b547, type: 3}
   - speakerName: Father
     text: There are things here I still need to face.
     side: 1
-    voiceClip: {fileID: 0}
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 287d1f1c5a65e8b48957dfb492b70184, type: 3}

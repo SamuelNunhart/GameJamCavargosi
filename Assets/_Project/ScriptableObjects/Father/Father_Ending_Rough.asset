@@ -14,14 +14,15 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   lines:
   - speakerName: Father
-    text: "I said I'd take care of things this week. I can still see how much I left for everyone else."
+    text: I said I'd take care of things this week. I can still see how much I left
+      for everyone else.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: 4204eb509a51ada46b588f4aa23155ea, type: 3}
   - speakerName: Father
-    text: "I need to tell them what happened. Then I need to ask for help."
+    text: I need to tell them what happened. Then I need to ask for help.
     side: 1
     minimumReadHold: 3
     pauses: []
-    voiceClip: {fileID: 0}
+    voiceClip: {fileID: 8300000, guid: d481e3fedf36f9a4bb6f9975cbf08264, type: 3}

@@ -104,13 +104,19 @@
 
 ## Cutscene 02 – Day 02
 
-*Father wakes up the next morning.*
+*Father wakes up the next day. The whole family is already gone – off to work or school.*
 
-**GHOST:** You drank until you passed out. The sink's still blocked.
+**FATHER:** I don’t need to rush this. If I don’t get it done by Sunday, there’s always next week anyway.
 
-**GHOST:** You've got four days left this week.
+**GHOST:** Putting work off again, aren’t we?
 
-**FATHER:** I should give the sink another try.
+**FATHER:** Ugh! You’re still here?!
+
+**GHOST:** I told you I’d stick around. You said that last week, Robert. Sunday’s four days away. If you keep putting it off, that sink will still be clogged next Sunday.
+
+*Father pauses.*
+
+**FATHER:** …I guess I could give the sink another try.
 
 > Gameplay note · Control returns to the player. The fridge checklist tracks the sink, dinner and bike tasks. The power task is added on Day 4. Washing the dishes becomes available once the sink drains, including after an imperfect fix.
 
@@ -136,11 +142,27 @@
 
 **FATHER:** There are things here I still need to face.
 
+### Dishes reminder
+
+*Father finishes repairing the sink and can now wash the dishes.*
+
+**FATHER:** I should do the dishes as well.
+
+> Gameplay note · The sleep door becomes available once Father finishes the dishes.
+
 ### Sleep reminder
 
 *Father finishes the day’s main task and steps away from it.*
 
 **FATHER:** That's enough for today. I'd better get some sleep.
+
+*Father cycles through these additional lines on subsequent completed workdays.*
+
+**FATHER:** That'll do for today. I'll pick it up tomorrow.
+
+**FATHER:** I’ve done what I can for tonight. Time to turn in.
+
+**FATHER:** That’s one more thing taken care of. I should call it a night.
 
 > Gameplay note · A blackout uses up the day. The screen reads “I drank too much.” Unfinished tasks remain available on a later day.
 
@@ -185,23 +207,5 @@
 **FATHER:** I said I'd take care of things this week. I can still see how much I left for everyone else.
 
 **FATHER:** I need to tell them what happened. Then I need to ask for help.
-
-## Alternate Day 02 dialogue (draft)
-
-*This version is kept for future revision. The game uses the shorter morning exchange above.*
-
-*Father wakes up the next day. The whole family is already gone – off to work or school.*
-
-**FATHER:** I don’t need to rush this. If I don’t get it done by Sunday, there’s always next week anyway.
-
-**GHOST:** Putting work off again, aren’t we?
-
-**FATHER:** Ugh! You’re still here?!
-
-**GHOST:** I told you I’d stick around. You said that last week, Robert. Sunday’s four days away. If you keep putting it off, that sink will still be clogged next Sunday.
-
-**FATHER:** …
-
-**FATHER:** …I guess I could give the sink another try.
 
 # TP: Mother’s story

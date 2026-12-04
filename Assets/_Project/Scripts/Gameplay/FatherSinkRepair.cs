@@ -14,7 +14,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
     public enum RepairResult
     {
         Unfinished, Fixed, SlowDrip, Leaking, FixedAndDishes, BarelyDrains, BikeSlightWobble, BikeRoughRide,
-        BikeScrape, DinnerMissingSide, DinnerScorched, DinnerLeftovers, PowerPartial
+        BikeScrape, PowerPartial
     }
     internal enum Job { Sink, Dinner, Power, Bike, Dishes }
 
@@ -37,6 +37,9 @@ public sealed class FatherSinkRepair : MonoBehaviour
     [SerializeField] private FatherBlackout chapter;
     [SerializeField] private Renderer dinnerTable;
     [SerializeField] private DialogueData sinkNutHint;
+    [SerializeField, Min(.1f)] private float sinkPullRamp = 2.7f;
+    [SerializeField, Range(.1f, 1f)] private float sinkPullStrength = 1f;
+    [SerializeField, Min(.1f)] private float sinkTurnDurationMultiplier = 1f;
     [SerializeField] private JobStation[] extraStations = Array.Empty<JobStation>();
 
     private const float HitFeedbackTime = 0.24f;
@@ -64,7 +67,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private FatherPowerPuzzle powerPuzzle;
     private FatherBikePuzzle bikePuzzle;
     private FatherSinkPuzzle sinkPuzzle;
-    private FatherDinnerPuzzle dinnerPuzzle;
     private Transform workView;
     private Light fuseInspectionLight;
     private Pose savedView;
@@ -80,6 +82,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private bool isInspectingBike;
     public RepairResult Result => GetResult(Job.Sink);
     internal Job ActiveJob { get; private set; }
+    internal bool HasPendingDishes => dishesTaskLine >= 0 && GetResult(Job.Dishes) == RepairResult.Unfinished;
     internal bool HasChapterJobs => extraStations.Length > 0;
     internal int CompletedJobs { get; private set; }
     internal int ChecklistRevision { get; private set; }
@@ -167,16 +170,17 @@ public sealed class FatherSinkRepair : MonoBehaviour
             return;
         }
 
-        if (job == Job.Sink && dishesTaskLine >= 0 && GetResult(Job.Dishes) == RepairResult.Unfinished)
+        if (job == Job.Sink && HasPendingDishes)
             job = Job.Dishes;
 
         bool available = GetResult(job) == RepairResult.Unfinished;
-        bool workFinished = chapter != null && chapter.ReadyToSleep;
+        bool workFinished = chapter != null && chapter.HasFinishedMainJob;
         bool canInspect = !available && job == Job.Bike && bikePuzzle != null;
         bool canReturnToFuses = job == Job.Power && powerWasRestored;
         ui.SetPromptVisible(this, true, canInspect ? "E - Spin the wheel" :
             canReturnToFuses ? "E - Use the fuse box" : !available ? ResultText(job) :
-            workFinished && job != Job.Dishes ? "Work is done for today." : $"E - {JobName(job)}");
+            workFinished && job != Job.Dishes ? (chapter.ReadyToSleep ? "Work is done for today." : "Finish the dishes first.") :
+            $"E - {JobName(job)}");
         if (!Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape)) return;
         if (canInspect) BeginBikeInspection();
         else if (canReturnToFuses || (available && (!workFinished || job == Job.Dishes))) BeginRepair(job);
@@ -255,7 +259,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         DialogueUI.Instance.SetPromptVisible(this, false);
         controlLocker.AcquireLock();
         isOpen = true;
-        Bounds station = HasWorkPresentation ? FocusWorkStation(job) : default;
+        if (HasWorkPresentation) FocusWorkStation(job);
         if (IsPowerJob)
         {
             powerPuzzle ??= new FatherPowerPuzzle(gameObject.scene);
@@ -268,14 +272,9 @@ public sealed class FatherSinkRepair : MonoBehaviour
         }
         else if (HasWorkPresentation && job == Job.Sink && chapter.WorkPresentation.HasSinkNuts)
         {
-            sinkPuzzle ??= new FatherSinkPuzzle(gameObject.scene, chapter.WorkPresentation, this, sinkNutHint);
+            sinkPuzzle ??= new FatherSinkPuzzle(gameObject.scene, chapter.WorkPresentation, this, sinkNutHint,
+                sinkPullRamp, sinkPullStrength, sinkTurnDurationMultiplier);
             sinkPuzzle.Open(difficulty, workView);
-        }
-        else if (HasWorkPresentation && job == Job.Dinner)
-        {
-            chapter.WorkPresentation.BeginDinnerPuzzle(station);
-            dinnerPuzzle ??= new FatherDinnerPuzzle(gameObject.scene, chapter.WorkPresentation.SetDinnerKnobs);
-            dinnerPuzzle.Open(difficulty);
         }
         else
         {
@@ -289,10 +288,10 @@ public sealed class FatherSinkRepair : MonoBehaviour
         }
     }
 
-    private Bounds FocusWorkStation(Job job)
+    private void FocusWorkStation(Job job)
     {
         Transform camera = playerRig.ActiveCamera != null ? playerRig.ActiveCamera.transform : null;
-        if (camera == null) return default;
+        if (camera == null) return;
         if (job == Job.Sink)
         {
             Transform shot = chapter.WorkPresentation.SinkRepairShot;
@@ -302,14 +301,14 @@ public sealed class FatherSinkRepair : MonoBehaviour
                 savedView = new Pose(camera.localPosition, camera.localRotation);
                 camera.SetPositionAndRotation(shot.position, shot.rotation);
             }
-            return default;
+            return;
         }
 
         JobStation station = Array.Find(extraStations, item => item.job == job);
-        if (station == null) return default;
+        if (station == null) return;
         Renderer model = station.geometry != null ? station.geometry.GetComponentInChildren<Renderer>() : null;
         Bounds bounds = station.target != null ? station.target.bounds : model != null ? model.bounds : default;
-        if (bounds.size == Vector3.zero) return bounds;
+        if (bounds.size == Vector3.zero) return;
 
         Vector3 subject = station.closeUp != null ? station.closeUp.bounds.center : bounds.center;
         if (job == Job.Dinner) subject.y = bounds.max.y - .07f;
@@ -318,7 +317,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         Vector3 offset = camera.position - subject;
         if (job == Job.Bike && station.closeUp != null)
             offset = Vector3.ProjectOnPlane(station.geometry.right, Vector3.up).normalized * 1.42f + Vector3.up * .32f;
-        if (offset.sqrMagnitude < .04f) return bounds;
+        if (offset.sqrMagnitude < .04f) return;
 
         workView = camera;
         savedView = new Pose(camera.localPosition, camera.localRotation);
@@ -333,7 +332,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
         }
         camera.SetPositionAndRotation(close, look);
         if (job == Job.Power) AddFuseInspectionLight(camera);
-        return bounds;
     }
 
     private void AddFuseInspectionLight(Transform camera)
@@ -364,7 +362,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
             if (feedbackTime <= 0f)
             {
                 CloseRepair();
-                if (ActiveJob != Job.Dishes) RepairCompleted?.Invoke();
+                RepairCompleted?.Invoke();
             }
             return;
         }
@@ -391,13 +389,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
             sinkPuzzle.HandleInput(deltaTime);
             return;
         }
-        if (ActiveJob == Job.Dinner && dinnerPuzzle != null)
-        {
-            RepairResult result = dinnerPuzzle.HandleInput();
-            if (result != RepairResult.Unfinished) RecordJobCompletion(result);
-            return;
-        }
-
         if (feedbackTime > 0f)
         {
             feedbackTime -= deltaTime;
@@ -475,8 +466,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
             string note = GetResult(ActiveJob) switch
             {
                 RepairResult.SlowDrip or RepairResult.Leaking or RepairResult.BarelyDrains or
-                    RepairResult.BikeSlightWobble or RepairResult.BikeScrape or RepairResult.BikeRoughRide or
-                    RepairResult.DinnerMissingSide or RepairResult.DinnerScorched or RepairResult.DinnerLeftovers
+                    RepairResult.BikeSlightWobble or RepairResult.BikeScrape or RepairResult.BikeRoughRide
                     => ResultText(ActiveJob),
                 _ => null
             };
@@ -488,7 +478,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
             }
         }
         if (HasWorkPresentation && ActiveJob == Job.Dinner)
-            chapter.WorkPresentation.ServeDinner(dinnerTable, result);
+            chapter.WorkPresentation.ServeDinner(dinnerTable);
         feedbackTime = IsPowerJob ? PowerSuccessFeedbackTime :
             IsBikeJob || HasWorkPresentation ? BikeSuccessFeedbackTime : 1.7f;
     }
@@ -605,13 +595,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         return job switch
         {
             Job.Dishes => "The dishes are clean.",
-            Job.Dinner => GetResult(job) switch
-            {
-                RepairResult.DinnerMissingSide => "Soup served without toast.",
-                RepairResult.DinnerScorched => "The soup scorched.",
-                RepairResult.DinnerLeftovers => "Reheated leftovers.",
-                _ => "Dinner is ready."
-            },
+            Job.Dinner => "Dinner is ready.",
             Job.Power => GetResult(job) == RepairResult.PowerPartial ? PartialPowerNote : "The lights are back on.",
             Job.Bike => GetResult(job) switch
             {
@@ -663,11 +647,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
         powerPuzzle?.Hide();
         bikePuzzle?.Hide();
         if (ActiveJob == Job.Sink) sinkPuzzle?.Hide(keepRepair: sinkPuzzle.HasEdits);
-        if (ActiveJob == Job.Dinner && dinnerPuzzle != null)
-        {
-            dinnerPuzzle.Hide();
-            if (HasWorkPresentation) chapter.WorkPresentation.EndDinnerPuzzle();
-        }
         if (fuseInspectionLight != null)
         {
             fuseInspectionLight.enabled = false;
@@ -694,7 +673,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
         powerPuzzle?.Destroy();
         bikePuzzle?.Destroy();
         sinkPuzzle?.Destroy();
-        dinnerPuzzle?.Destroy();
     }
 
     private void RefreshTarget()

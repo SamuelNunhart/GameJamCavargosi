@@ -39,6 +39,8 @@ public sealed class FatherBlackout : MonoBehaviour
     [SerializeField] private Renderer sleepDoor;
     [SerializeField] private Renderer sleepDoorBacking;
     [SerializeField] private DialogueData timeToSleepDialogue;
+    [SerializeField] private DialogueData[] sleepReminderVariations = System.Array.Empty<DialogueData>();
+    [SerializeField] private DialogueData dishesReminderDialogue;
     [SerializeField] private DialogueData idleTaskNoteDialogue;
     [Header("Chapter ending")]
     [SerializeField] private DialogueData soberEnding;
@@ -72,12 +74,15 @@ public sealed class FatherBlackout : MonoBehaviour
     private Vector3 powerRoomDoorHinge;
     private Pose closedSleepDoorPose;
     private Vector3? workFinishedPosition;
+    private int sleepReminderIndex;
+    private bool waitingForDishes;
     private float idleSeconds;
     private bool taskNoteHintSeen;
     private bool drankDuringPlayableDays;
 
     public int Day { get; private set; } = 1;
     internal bool ReadyToSleep { get; private set; }
+    internal bool HasFinishedMainJob => ReadyToSleep || waitingForDishes;
     public int DaysRemaining => FinalDay - Day + 1;
     internal FatherOpeningPresentation WorkPresentation => scriptedOpening;
 
@@ -421,10 +426,19 @@ public sealed class FatherBlackout : MonoBehaviour
     private void OnWorkCompleted()
     {
         if (sequence != null || controlLocker == null || !StoryAccess.Allows(this, StoryId.Father)) return;
+        if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Dishes && !waitingForDishes) return;
         if (sinkRepair.ActiveJob == FatherSinkRepair.Job.Sink && scriptedOpening != null)
             scriptedOpening.ApplySinkResult(sinkRepair.Result);
         if (sleepDoor != null)
         {
+            waitingForDishes = dishesReminderDialogue != null && sinkRepair.HasPendingDishes;
+            if (waitingForDishes)
+            {
+                DialogueUI.Instance?.StartDialogue(new DialogueRequest(dishesReminderDialogue,
+                    autoAdvance: true, allowManualAdvance: true));
+                return;
+            }
+
             SetReadyToSleep(true);
             workFinishedPosition = playerRig.transform.position;
             return;
@@ -522,12 +536,14 @@ public sealed class FatherBlackout : MonoBehaviour
     private void FinishWakeup(bool openingBlackout)
     {
         if (openingBlackout && firstMorningDialogue != null)
-            DialogueUI.Instance?.StartDialogue(firstMorningDialogue, true);
+            DialogueUI.Instance?.StartDialogue(new DialogueRequest(firstMorningDialogue,
+                lockPlayerControls: true, autoAdvance: true, allowManualAdvance: true));
         EndSequence();
     }
 
     private bool TryAdvanceDay()
     {
+        waitingForDishes = false;
         SetReadyToSleep(false);
         if (Day >= FinalDay) return false;
 
@@ -684,8 +700,14 @@ public sealed class FatherBlackout : MonoBehaviour
         offset.y = 0f;
         if (offset.sqrMagnitude < SleepReminderDistance * SleepReminderDistance) return false;
 
+        DialogueData reminder = sleepReminderIndex == 0 ? timeToSleepDialogue :
+            sleepReminderVariations[sleepReminderIndex - 1];
+        if (!ui.StartDialogue(new DialogueRequest(reminder ?? timeToSleepDialogue,
+                autoAdvance: true, allowManualAdvance: true))) return false;
+
         workFinishedPosition = null;
-        return ui.StartDialogue(new DialogueRequest(timeToSleepDialogue, autoAdvance: true, allowManualAdvance: true));
+        sleepReminderIndex = (sleepReminderIndex + 1) % (sleepReminderVariations.Length + 1);
+        return true;
     }
 
     private void GoToSleep()

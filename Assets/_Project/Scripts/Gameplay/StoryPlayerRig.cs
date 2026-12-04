@@ -21,7 +21,8 @@ public sealed class StoryPlayerRig : MonoBehaviour
     private Pose startingPose;
     public Camera ActiveCamera { get; private set; }
     public Camera GameplayCamera => gameplayCamera;
-    public bool CanInteract => !controlLocker.IsLocked && !AudioSettingsOverlay.IsOpen;
+    internal bool IsFinishingBeer { get; set; }
+    public bool CanInteract => !IsFinishingBeer && !controlLocker.IsLocked && !AudioSettingsOverlay.IsOpen;
     internal bool UsesCenteredInteractions => aimingDot != null;
 
     private void Awake()

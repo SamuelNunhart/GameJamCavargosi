@@ -51,9 +51,6 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     private GameObject couch;
     private GameObject sinkWater;
     private Pose[] drainNutRest;
-    private Transform dinnerPreview;
-    private Transform soupKnob;
-    private Transform toastKnob;
     private Renderer sinkPuddle;
     private bool sinkPowered = true;
     private Quaternion leftDoorClosed;
@@ -142,8 +139,9 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     internal IEnumerator PourAndDrink(Transform view)
     {
         if (bottle == null || cup == null) yield break;
-        drinkLevel = Cylinder(view, "Vodka in Cup", cup.localPosition + Vector3.up * .028f,
-            new Vector3(.052f, .001f, .052f), new Color(.75f, .83f, .86f));
+        Vector3 glassScale = cup.localScale;
+        drinkLevel = Cylinder(view, "Vodka in Cup", cup.localPosition + Vector3.up * (.028f * glassScale.y),
+            Vector3.Scale(new Vector3(.052f, .001f, .052f), glassScale), new Color(.75f, .83f, .86f));
         drinkLevel.GetComponent<MeshRenderer>().shadowCastingMode = ShadowCastingMode.Off;
         drinkLevel.gameObject.SetActive(false);
         Vector3 bottleRest = bottle.localPosition;
@@ -176,14 +174,16 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
 
     private const float DrinkTiltDuration = 1.1f;
 
-    internal IEnumerator DrinkBeer(Transform view)
+    internal IEnumerator DrinkBeer(Transform view, PlayerLook playerLook = null)
     {
         Quaternion rest = view.rotation;
         Vector3 bottleRest = heldBeer != null ? heldBeer.localPosition : Vector3.zero;
         Quaternion bottleRotation = heldBeer != null ? heldBeer.localRotation : Quaternion.identity;
         for (float elapsed = 0f; elapsed < DrinkTiltDuration && StepTime != float.MaxValue; elapsed += StepTime)
         {
-            view.rotation = rest * DrinkTilt(elapsed);
+            float pitch = DrinkPitch(elapsed);
+            if (playerLook != null) playerLook.SetPitchOffset(pitch);
+            else view.rotation = rest * Quaternion.Euler(pitch, 0f, 0f);
             if (heldBeer != null)
             {
                 float lift = Mathf.SmoothStep(0f, 1f,
@@ -195,16 +195,24 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
             }
             yield return null;
         }
-        view.rotation = rest;
+        if (playerLook != null) playerLook.SetPitchOffset(0f);
+        else view.rotation = rest;
+        ClearHeldBeer();
+    }
+
+    internal void ClearHeldBeer()
+    {
         if (heldBeer != null) Destroy(heldBeer.gameObject);
         heldBeer = null;
     }
 
-    private static Quaternion DrinkTilt(float elapsed)
+    private static Quaternion DrinkTilt(float elapsed) => Quaternion.Euler(DrinkPitch(elapsed), 0f, 0f);
+
+    private static float DrinkPitch(float elapsed)
     {
         float up = Mathf.InverseLerp(.12f, .48f, elapsed);
         float down = 1f - Mathf.InverseLerp(.69f, DrinkTiltDuration, elapsed);
-        return Quaternion.Euler(-Mathf.SmoothStep(0f, 31f, Mathf.Min(up, down)), 0f, 0f);
+        return -Mathf.SmoothStep(0f, 31f, Mathf.Min(up, down));
     }
 
     private Transform Cylinder(Transform parent, string propName, Vector3 position, Vector3 scale, Color color) =>
@@ -271,20 +279,30 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         if (result == FatherSinkRepair.RepairResult.FixedAndDishes)
             ShowCleanDishes();
 
-        if (waterMark == null || result != FatherSinkRepair.RepairResult.Leaking) return;
+        if (result != FatherSinkRepair.RepairResult.Leaking)
+        {
+            if (sinkPuddle != null)
+            {
+                sinkPuddle.gameObject.SetActive(false);
+                Destroy(sinkPuddle.gameObject);
+                sinkPuddle = null;
+            }
+            return;
+        }
+
+        if (waterMark == null || sinkWaterMaterial == null || sinkPuddle != null) return;
 
         Vector3 inFront = waterMark.position + waterMark.up * .74f;
         if (!Physics.Raycast(inFront, Vector3.down, out RaycastHit floor, 2f,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore) || floor.normal.y < .8f) return;
 
-        const float width = .36f;
-        Transform puddle = PlaceProp(PrimitiveType.Quad, waterMark, "Sink Leak Puddle", Vector3.zero,
-            Vector3.one, new Color(.22f, .39f, .41f));
-        puddle.SetPositionAndRotation(floor.point + floor.normal * .006f,
-            Quaternion.FromToRotation(Vector3.back, floor.normal));
-        puddle.localScale = new Vector3(width / waterMark.lossyScale.x, .24f / waterMark.lossyScale.y, 1f);
+        Transform puddle = PlaceProp(PrimitiveType.Quad, transform, "Sink Leak Puddle", Vector3.zero,
+            new Vector3(1.4f, 1.075f, 1f), Color.white);
+        Vector3 outward = Vector3.ProjectOnPlane(waterMark.up, floor.normal);
+        puddle.SetPositionAndRotation(floor.point + floor.normal * .004f,
+            Quaternion.LookRotation(-floor.normal, outward));
         sinkPuddle = puddle.GetComponent<Renderer>();
-        if (sinkWaterMaterial != null) sinkPuddle.sharedMaterial = sinkWaterMaterial;
+        sinkPuddle.sharedMaterial = sinkWaterMaterial;
         ApplyWaterLighting(sinkPuddle);
     }
 
@@ -315,8 +333,12 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         var properties = new MaterialPropertyBlock();
         water.GetPropertyBlock(properties);
         Color multiplier = sinkPowered ? Color.white : new Color(.25f, .31f, .4f, 1f);
-        properties.SetColor("_Tint", sinkWaterMaterial.GetColor("_Tint") * multiplier);
-        properties.SetColor("_Reflection", sinkWaterMaterial.GetColor("_Reflection") * multiplier);
+        bool isPuddle = water == sinkPuddle;
+        properties.SetFloat("_FloorPuddle", isPuddle ? 1f : 0f);
+        Color tint = isPuddle ? new Color(.07f, .075f, .069f, .48f) : sinkWaterMaterial.GetColor("_Tint");
+        Color reflection = isPuddle ? new Color(.31f, .34f, .32f) : sinkWaterMaterial.GetColor("_Reflection");
+        properties.SetColor("_Tint", tint * multiplier);
+        properties.SetColor("_Reflection", reflection * multiplier);
         water.SetPropertyBlock(properties);
     }
 
@@ -411,35 +433,7 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         }
     }
 
-    internal void BeginDinnerPuzzle(Bounds stove)
-    {
-        if (stove.size == Vector3.zero) return;
-        dinnerPreview = new GameObject("Stove Controls Preview").transform;
-        dinnerPreview.SetParent(transform, false);
-        dinnerPreview.position = new Vector3(stove.center.x, stove.max.y - .11f, stove.max.z + .015f);
-        Color knobColor = new Color(.15f, .14f, .12f);
-        float knobOffset = Mathf.Min(.25f, stove.extents.x * .45f);
-        soupKnob = PlaceProp(PrimitiveType.Cube, dinnerPreview, "Soup knob", new Vector3(-knobOffset, 0f, 0f),
-            new Vector3(.075f, .025f, .036f), knobColor);
-        toastKnob = PlaceProp(PrimitiveType.Cube, dinnerPreview, "Toast knob", new Vector3(knobOffset, 0f, 0f),
-            new Vector3(.075f, .025f, .036f), knobColor);
-    }
-
-    internal void SetDinnerKnobs(int soupHeat, bool toastOn)
-    {
-        if (soupKnob != null) soupKnob.localRotation = Quaternion.Euler(0f, 0f, -32f * soupHeat);
-        if (toastKnob != null) toastKnob.localRotation = Quaternion.Euler(0f, 0f, toastOn ? -52f : 0f);
-    }
-
-    internal void EndDinnerPuzzle()
-    {
-        if (dinnerPreview == null) return;
-        dinnerPreview.gameObject.SetActive(false);
-        Destroy(dinnerPreview.gameObject);
-        dinnerPreview = soupKnob = toastKnob = null;
-    }
-
-    internal void ServeDinner(Renderer table, FatherSinkRepair.RepairResult result)
+    internal void ServeDinner(Renderer table)
     {
         if (table == null) return;
         Bounds bounds = table.bounds;
@@ -447,19 +441,13 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
         place.SetParent(transform, false);
         place.position = new Vector3(bounds.center.x, bounds.max.y, bounds.center.z);
         Color ceramic = new Color(.68f, .65f, .56f);
-        bool leftovers = result == FatherSinkRepair.RepairResult.DinnerLeftovers;
-        bool scorched = result == FatherSinkRepair.RepairResult.DinnerScorched;
         Cylinder(place, "Dish", Vector3.up * .016f, new Vector3(.29f, .015f, .29f), ceramic);
-        Cylinder(place, leftovers ? "Leftover portion" : "Soup",
-            Vector3.up * .038f, new Vector3(leftovers ? .11f : .235f, .016f, leftovers ? .11f : .235f),
-            scorched ? new Color(.21f, .13f, .085f) : new Color(.57f, .28f, .12f));
-        if (result == FatherSinkRepair.RepairResult.Fixed)
-        {
-            Cylinder(place, "Side plate", new Vector3(.25f, .012f, 0f), new Vector3(.20f, .011f, .20f), ceramic);
-            PlaceProp(PrimitiveType.Cube, place, "Toast", new Vector3(.25f, .035f, 0f),
-                new Vector3(.12f, .02f, .105f), new Color(.67f, .39f, .16f))
-                .localRotation = Quaternion.Euler(0f, 24f, 0f);
-        }
+        Cylinder(place, "Soup", Vector3.up * .038f, new Vector3(.235f, .016f, .235f),
+            new Color(.57f, .28f, .12f));
+        Cylinder(place, "Side plate", new Vector3(.25f, .012f, 0f), new Vector3(.20f, .011f, .20f), ceramic);
+        PlaceProp(PrimitiveType.Cube, place, "Toast", new Vector3(.25f, .035f, 0f),
+            new Vector3(.12f, .02f, .105f), new Color(.67f, .39f, .16f))
+            .localRotation = Quaternion.Euler(0f, 24f, 0f);
     }
 
     internal void CloseSinkDoors()
@@ -911,11 +899,11 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
 
     private void ClearDrinkProps()
     {
-        if (heldBeer != null) Destroy(heldBeer.gameObject);
+        ClearHeldBeer();
         PutBackSceneProp(bottle, fridgeVodkaBottle);
         PutBackSceneProp(cup, counterCup);
         if (drinkLevel != null) Destroy(drinkLevel.gameObject);
-        heldBeer = bottle = cup = drinkLevel = null;
+        bottle = cup = drinkLevel = null;
     }
 
     private static void PutBackSceneProp(Transform copy, Transform source)

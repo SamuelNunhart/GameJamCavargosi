@@ -1,0 +1,51 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 2846490e87135c94c80c2665f6defa8e, type: 3}
+  m_Name: Father_Day02_Morning
+  m_EditorClassIdentifier: 
+  lines:
+  - speakerName: Father
+    text: "I don’t need to rush this. If I don’t get it done by Sunday, there’s always next week anyway."
+    side: 1
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: d5c9d9c1b8ebc834fb9279db034c1a69, type: 3}
+  - speakerName: Ghost
+    text: "Putting work off again, aren’t we?"
+    side: 0
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 94e357989ab1ecf4586d7888b793a183, type: 3}
+  - speakerName: Father
+    text: "Ugh! You’re still here?!"
+    side: 1
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 9d61f696d76380f44b838f7483365eda, type: 3}
+  - speakerName: Ghost
+    text: "I told you I’d stick around. You said that last week, Robert. Sunday’s four days away. If you keep putting it off, that sink will still be clogged next Sunday."
+    side: 0
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 72fa37e7b1161dd43a76a5211fb3412e, type: 3}
+  - speakerName: Father
+    text: "…"
+    side: 1
+    minimumReadHold: 0.5
+    pauses: []
+    voiceClip: {fileID: 0}
+  - speakerName: Father
+    text: "…I guess I could give the sink another try."
+    side: 1
+    minimumReadHold: 0
+    pauses: []
+    voiceClip: {fileID: 8300000, guid: 66d1bb050d39e0f4985f693a1d19dffe, type: 3}

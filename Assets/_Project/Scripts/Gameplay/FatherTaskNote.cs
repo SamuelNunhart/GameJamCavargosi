@@ -18,6 +18,10 @@ internal sealed class FatherTaskNote : MonoBehaviour
     private static readonly Color InkColor = new Color32(60, 45, 34, 255);
 
     private FatherFridgeInteractable fridge;
+    private Transform worldPaper;
+    private Camera paperCamera;
+    private RenderTexture paperTexture;
+    private Material paperMaterial;
     private TextMeshProUGUI worldTasks;
     private TextMeshProUGUI closeTasks;
     private Canvas closeUp;
@@ -30,12 +34,56 @@ internal sealed class FatherTaskNote : MonoBehaviour
     {
         if (!StoryAccess.Allows(this, StoryId.Father)) return;
         fridge = GetComponentInParent<FatherFridgeInteractable>();
-        var surface = new GameObject("Paper Surface", typeof(RectTransform), typeof(Canvas));
-        surface.transform.SetParent(transform, false);
-        surface.transform.localScale = Vector3.one * PaperScale;
-        surface.GetComponent<Canvas>().renderMode = RenderMode.WorldSpace;
-        worldTasks = BuildPaper(surface.transform, out _);
+        CreateWorldPaper();
         RefreshTasks();
+    }
+
+    private void CreateWorldPaper()
+    {
+        // Draw the checklist only when it changes, then light the whole sheet as one surface.
+        var cameraRoot = new GameObject("Task Note Texture Camera", typeof(Camera));
+        UnityEngine.SceneManagement.SceneManager.MoveGameObjectToScene(cameraRoot, gameObject.scene);
+        cameraRoot.transform.position = Vector3.down * 500f;
+        paperCamera = cameraRoot.GetComponent<Camera>();
+        paperCamera.enabled = false;
+        paperCamera.orthographic = true;
+        paperCamera.nearClipPlane = .1f;
+        paperCamera.farClipPlane = 2f;
+        int uiLayer = LayerMask.NameToLayer("UI");
+        paperCamera.cullingMask = 1 << uiLayer;
+        paperCamera.clearFlags = CameraClearFlags.SolidColor;
+        paperCamera.backgroundColor = PaperColor;
+        paperTexture = new RenderTexture((int)PaperSize.x, (int)PaperSize.y, 0)
+        {
+            name = "Task Note Texture",
+            wrapMode = TextureWrapMode.Clamp
+        };
+        paperCamera.targetTexture = paperTexture;
+
+        var canvasObject = new GameObject("Task Note Texture Canvas", typeof(RectTransform), typeof(Canvas));
+        canvasObject.transform.SetParent(cameraRoot.transform, false);
+        var canvas = canvasObject.GetComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+        canvas.worldCamera = paperCamera;
+        canvas.planeDistance = 1f;
+        worldTasks = BuildPaper(canvas.transform, out _);
+        foreach (Transform child in canvasObject.GetComponentsInChildren<Transform>())
+            child.gameObject.layer = uiLayer;
+
+        var sheet = GameObject.CreatePrimitive(PrimitiveType.Quad);
+        sheet.name = "Paper Surface";
+        var sheetCollider = sheet.GetComponent<Collider>();
+        sheetCollider.enabled = false;
+        Destroy(sheetCollider);
+        worldPaper = sheet.transform;
+        worldPaper.SetParent(transform, false);
+        worldPaper.localScale = new Vector3(PaperSize.x * PaperScale, PaperSize.y * PaperScale, 1f);
+        paperMaterial = new Material(Shader.Find("Universal Render Pipeline/Lit"));
+        paperMaterial.mainTexture = paperTexture;
+        paperMaterial.SetFloat("_Smoothness", 0f);
+        var renderer = sheet.GetComponent<MeshRenderer>();
+        renderer.sharedMaterial = paperMaterial;
+        renderer.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
     }
 
     private void LateUpdate()
@@ -75,9 +123,8 @@ internal sealed class FatherTaskNote : MonoBehaviour
             !aim.Reaches(distance, transform.parent))
             return false;
 
-        Transform surface = worldTasks.transform.parent;
-        Vector3 local = surface.InverseTransformPoint(ray.GetPoint(distance));
-        return Mathf.Abs(local.x) <= PaperSize.x / 2f && Mathf.Abs(local.y) <= PaperSize.y / 2f;
+        Vector3 local = worldPaper.InverseTransformPoint(ray.GetPoint(distance));
+        return Mathf.Abs(local.x) <= .5f && Mathf.Abs(local.y) <= .5f;
     }
 
     private void RefreshTasks()
@@ -85,6 +132,8 @@ internal sealed class FatherTaskNote : MonoBehaviour
         if (shownChecklistRevision == sink.ChecklistRevision) return;
         shownChecklistRevision = sink.ChecklistRevision;
         worldTasks.text = sink.BuildChecklist();
+        Canvas.ForceUpdateCanvases();
+        paperCamera.Render();
         if (closeTasks != null) closeTasks.text = worldTasks.text;
     }
 
@@ -137,6 +186,13 @@ internal sealed class FatherTaskNote : MonoBehaviour
     private void OnDestroy()
     {
         if (closeUp != null) Destroy(closeUp.gameObject);
+        if (paperCamera != null)
+        {
+            paperCamera.targetTexture = null;
+            Destroy(paperCamera.gameObject);
+        }
+        if (paperTexture != null) Destroy(paperTexture);
+        if (paperMaterial != null) Destroy(paperMaterial);
     }
 
     private static TextMeshProUGUI BuildPaper(Transform parent, out RectTransform paper)

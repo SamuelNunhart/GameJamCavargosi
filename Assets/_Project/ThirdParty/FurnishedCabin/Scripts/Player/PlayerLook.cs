@@ -23,6 +23,7 @@ public class PlayerLook : MonoBehaviour
     [SerializeField] private bool externalCursorOwner;
 
     private float xRotation = 0f;
+    private float pitchOffset;
     private bool cursorIsLocked = true;
 
     public static float CurrentSensitivity
@@ -119,14 +120,22 @@ public class PlayerLook : MonoBehaviour
         xRotation += invertY ? mouseY : -mouseY;
         xRotation = Mathf.Clamp(xRotation, -90f, 90f);
 
-        transform.localRotation = Quaternion.Euler(xRotation, 0f, 0f);
+        ApplyPitch();
         playerBody.Rotate(Vector3.up * mouseX);
     }
 
+    internal void SetPitchOffset(float degrees)
+    {
+        pitchOffset = degrees;
+        if (isActiveAndEnabled) ApplyPitch();
+    }
+
+    private void ApplyPitch() => transform.localRotation = Quaternion.Euler(xRotation + pitchOffset, 0f, 0f);
+
     public void ResetPitch()
     {
-        xRotation = 0f;
-        transform.localRotation = Quaternion.identity;
+        xRotation = pitchOffset = 0f;
+        ApplyPitch();
     }
 
     public static void SetSensitivity(float value)

@@ -25,6 +25,8 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
     [SerializeField] private Collider freezerDoorTarget;
     [SerializeField] private FatherTaskNote taskNote;
     [SerializeField] private Light interiorLight;
+    [SerializeField] private FatherOpeningPresentation gameplayDrinkPresentation;
+    [SerializeField] private PlayerControlLocker gameplayDrinkControls;
     [SerializeField] private float doorOpenAngle = 85f;
     public bool HasTakenBeer { get; private set; }
     public int BeersDrunk { get; private set; }
@@ -35,6 +37,28 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
     private Quaternion doorClosedRotation;
     private bool doorIsOpen;
     private bool kitchenPowered = true;
+    private static readonly int EmissionColor = Shader.PropertyToID("_EmissionColor");
+    private Renderer bulbRenderer;
+    private MaterialPropertyBlock bulbProperties;
+    private Color litBulbColor;
+    private Transform gameplayDrinkView;
+    private Quaternion gameplayDrinkRest;
+    private PlayerLook gameplayDrinkLook;
+    private bool gameplayDrinkControlsLocked;
+
+    private void Awake()
+    {
+        if (interiorLight == null) return;
+
+        bulbRenderer = interiorLight.GetComponentInParent<Renderer>();
+        Material bulbMaterial = bulbRenderer != null ? bulbRenderer.sharedMaterial : null;
+        if (bulbMaterial != null && bulbMaterial.HasProperty(EmissionColor))
+        {
+            litBulbColor = bulbMaterial.GetColor(EmissionColor);
+            bulbProperties = new MaterialPropertyBlock();
+        }
+        SetDoorOpen(false);
+    }
 
 #if UNITY_EDITOR // DEBUG-ONLY: remove before release; see docs/debug-skips.md
     private int openingBottlesTaken;
@@ -125,7 +149,19 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
         if (pickupSequence != null || !CanInteract(DialogueUI.Instance) || !HasBeerInStock() || !IsLookingAtFridge())
             return false;
 
-        StartPickup(playerRig.transform);
+        if (gameplayDrinkPresentation != null && gameplayDrinkControls != null && playerRig.ActiveCamera != null)
+        {
+            Transform camera = playerRig.ActiveCamera.transform;
+            gameplayDrinkView = camera;
+            gameplayDrinkRest = camera.localRotation;
+            gameplayDrinkLook = camera.GetComponent<PlayerLook>();
+            gameplayDrinkControls.AcquireLock();
+            gameplayDrinkControlsLocked = true;
+            gameplayDrinkPresentation.FastForward = false;
+            StartPickup(playerRig.transform, () => gameplayDrinkPresentation.DrinkBeer(camera, gameplayDrinkLook),
+                showBeer: beer => gameplayDrinkPresentation.TakeBeer(beer, camera));
+        }
+        else StartPickup(playerRig.transform);
         return true;
     }
 
@@ -169,13 +205,14 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
         bool tookBeer = takeShotProps == null && TakeBottle(pickupOrigin.position, out bottle);
         bool tookDrink = tookBeer || takeShotProps != null;
 #if UNITY_EDITOR // DEBUG-ONLY: count bottles already taken before a skip
-        if (tookBeer && beforeDrink != null) openingBottlesTaken++;
+        if (tookBeer && beforeDrink != null && gameplayDrinkView == null) openingBottlesTaken++;
 #endif
         if (takeShotProps != null) yield return takeShotProps();
         else if (tookBeer && showBeer != null && bottle != null) yield return showBeer(bottle);
         if (tookDrink)
         {
-            yield return WaitForPickupBeat(beforeDrink == null ? .4f : .65f, stepTime);
+            float pickupBeat = beforeDrink == null ? .4f : gameplayDrinkView != null ? .25f : .65f;
+            yield return WaitForPickupBeat(pickupBeat, stepTime);
             if (beforeDrink == null) FinishDrink();
         }
 
@@ -187,9 +224,16 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
 
         if (tookDrink && beforeDrink != null)
         {
+            if (gameplayDrinkLook != null)
+            {
+                playerRig.IsFinishingBeer = true;
+                ReleaseGameplayDrinkControls();
+            }
             yield return beforeDrink();
+            EndGameplayDrink();
             FinishDrink();
         }
+        else EndGameplayDrink();
 
         pickupSequence = null;
     }
@@ -248,7 +292,34 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
     private void SetDoorOpen(bool open)
     {
         doorIsOpen = open;
-        if (interiorLight != null) interiorLight.enabled = open && kitchenPowered;
+        bool lit = open && kitchenPowered;
+        if (interiorLight != null) interiorLight.enabled = lit;
+        if (bulbRenderer == null || bulbProperties == null) return;
+
+        bulbRenderer.GetPropertyBlock(bulbProperties);
+        bulbProperties.SetColor(EmissionColor, lit ? litBulbColor : Color.black);
+        bulbRenderer.SetPropertyBlock(bulbProperties);
+    }
+
+    private void EndGameplayDrink()
+    {
+        if (ReferenceEquals(gameplayDrinkView, null)) return;
+
+        if (gameplayDrinkLook != null) gameplayDrinkLook.SetPitchOffset(0f);
+        else if (gameplayDrinkView != null) gameplayDrinkView.localRotation = gameplayDrinkRest;
+        gameplayDrinkView = null;
+        gameplayDrinkLook = null;
+        if (playerRig != null) playerRig.IsFinishingBeer = false;
+        if (gameplayDrinkPresentation != null) gameplayDrinkPresentation.ClearHeldBeer();
+        ReleaseGameplayDrinkControls();
+    }
+
+    private void ReleaseGameplayDrinkControls()
+    {
+        if (!gameplayDrinkControlsLocked) return;
+
+        gameplayDrinkControlsLocked = false;
+        if (gameplayDrinkControls != null) gameplayDrinkControls.ReleaseLock();
     }
 
     private void CancelPickup()
@@ -259,6 +330,7 @@ public sealed class FatherFridgeInteractable : MonoBehaviour
             pickupSequence = null;
             if (fridgeDoor != null) fridgeDoor.localRotation = doorClosedRotation;
         }
+        EndGameplayDrink();
         SetDoorOpen(false);
     }
 

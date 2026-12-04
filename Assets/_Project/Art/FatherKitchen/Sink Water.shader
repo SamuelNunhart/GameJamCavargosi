@@ -2,6 +2,7 @@ Shader "The Visitor/Sink Water"
 {
     Properties
     {
+        [HideInInspector] _FloorPuddle ("Floor Puddle", Float) = 0
         _Tint ("Water Tint", Color) = (0.12, 0.25, 0.25, 0.82)
         _Reflection ("Reflection Tint", Color) = (0.58, 0.71, 0.64, 1)
     }
@@ -22,6 +23,7 @@ Shader "The Visitor/Sink Water"
             CBUFFER_START(UnityPerMaterial)
                 half4 _Tint;
                 half4 _Reflection;
+                half _FloorPuddle;
             CBUFFER_END
 
             struct Attributes
@@ -44,9 +46,25 @@ Shader "The Visitor/Sink Water"
                 return output;
             }
 
+            half4 FloorPuddle(float2 uv)
+            {
+                float2 offset = uv * 2.0 - 1.0;
+                float angle = atan2(offset.y, offset.x + 0.0001);
+                float outline = 0.77 + 0.07 * sin(angle * 3.0 + 0.7)
+                    + 0.07 * cos(angle * 5.0 - 0.4) + 0.025 * sin(angle * 8.0);
+                float distanceToEdge = outline - length(offset);
+                float coverage = smoothstep(0.0, 0.055, distanceToEdge);
+                float rim = coverage * (1.0 - smoothstep(0.035, 0.11, distanceToEdge));
+                float sheen = smoothstep(0.23, 0.95, 1.0 - abs(offset.x + offset.y * 0.42 - 0.28));
+                half3 color = lerp(_Tint.rgb, _Reflection.rgb, 0.32 * sheen + 0.33 * rim);
+                return half4(color, _Tint.a * coverage);
+            }
+
             half4 Frag(Varyings input) : SV_Target
             {
                 float2 uv = input.uv;
+                if (_FloorPuddle > 0.5) return FloorPuddle(uv);
+
                 float time = _Time.y;
                 float ripple = sin(uv.y * 45.0 + 1.2 * sin(uv.x * 8.0 - time * .55) - time * .85);
                 float glint = smoothstep(.83, 1.0, ripple);

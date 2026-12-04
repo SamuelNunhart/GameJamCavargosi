@@ -15,6 +15,9 @@ internal sealed class FatherSinkPuzzle
     private readonly FatherOpeningPresentation presentation;
     private readonly Object promptOwner;
     private readonly DialogueData hint;
+    private readonly float pullRamp;
+    private readonly float pullStrength;
+    private readonly float turnDurationMultiplier;
     private readonly bool[] removed = new bool[NutNames.Length];
     private readonly bool[] tightened = new bool[NutNames.Length];
     private readonly GameObject overlay;
@@ -40,11 +43,15 @@ internal sealed class FatherSinkPuzzle
     private bool hintPlayed;
     internal bool HasEdits { get; private set; }
 
-    internal FatherSinkPuzzle(Scene scene, FatherOpeningPresentation presentation, Object promptOwner, DialogueData hint)
+    internal FatherSinkPuzzle(Scene scene, FatherOpeningPresentation presentation, Object promptOwner, DialogueData hint,
+        float pullRamp, float pullStrength, float turnDurationMultiplier)
     {
         this.presentation = presentation;
         this.promptOwner = promptOwner;
         this.hint = hint;
+        this.pullRamp = pullRamp;
+        this.pullStrength = pullStrength;
+        this.turnDurationMultiplier = turnDurationMultiplier;
         overlay = new GameObject("Sink Wrench Gauge", typeof(Canvas), typeof(CanvasScaler));
         SceneManager.MoveGameObjectToScene(overlay, scene);
         var canvas = overlay.GetComponent<Canvas>();
@@ -149,9 +156,9 @@ internal sealed class FatherSinkPuzzle
         }
         float phase = elapsed * (3.4f + selected * .52f) + selected * .8f;
         float resistance = pullDirection * (.63f + .27f * Mathf.Sin(phase) + .13f * Mathf.Sin(phase * 2f + .35f));
-        resistance *= 1.18f - .15f * beers;
+        resistance *= pullStrength * (1.18f - .15f * beers);
         // Smooth the wrench's pull independently so a counter-tap acts on the current frame.
-        pullSpeed = Mathf.MoveTowards(pullSpeed, resistance, step * 2.7f);
+        pullSpeed = Mathf.MoveTowards(pullSpeed, resistance, step * pullRamp);
         needle = Mathf.Clamp(needle + (pullSpeed + input * 1.3f) * step, -1f, 1f);
         timeAtEdge = Mathf.Abs(needle) >= 1f ? timeAtEdge + step : 0f;
         if (timeAtEdge >= EdgeGraceSeconds)
@@ -165,12 +172,14 @@ internal sealed class FatherSinkPuzzle
         else
             timeInBand = Mathf.Max(0f, timeInBand - step * .4f);
 
-        float seated = Mathf.Clamp01(timeInBand / SeatTimes[beers]);
+        float seated = SeatingProgress;
         presentation.SetSinkNutSeat(selected, tightened[selected] ? 1f - seated : seated);
         presentation.PositionSinkWrench(selected, -25f * needle - 9f * seated);
         UpdateGauge();
         if (seated >= 1f) EndTurn(success: true);
     }
+
+    private float SeatingProgress => Mathf.Clamp01(timeInBand / (SeatTimes[beers] * turnDurationMultiplier));
 
     private void EndTurn(bool success)
     {
@@ -224,7 +233,7 @@ internal sealed class FatherSinkPuzzle
     {
         needleMarker.anchoredPosition = new Vector2(needle * 148f, 0f);
         needleInk.color = Color.Lerp(NeedleColor, EdgeWarningColor, Mathf.InverseLerp(.75f, 1f, Mathf.Abs(needle)));
-        seatedProgress.sizeDelta = new Vector2(300f * Mathf.Clamp01(timeInBand / SeatTimes[beers]), 3f);
+        seatedProgress.sizeDelta = new Vector2(300f * SeatingProgress, 3f);
     }
 
     internal void Hide(bool keepRepair)

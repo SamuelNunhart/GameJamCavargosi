@@ -40,7 +40,10 @@ public class DialogueUI : MonoBehaviour
     private bool isTyping;
     private bool autoAdvance;
     private bool allowManualAdvance;
+    private const float VoicedLineHold = .5f;
+    private const float DefaultSilentLineHold = 2.6f;
     private float autoAdvanceHold;
+    private bool waitForCurrentVoice;
     private bool settingsPaused;
     private bool voicePausedBySettings;
     private string fullCurrentText;
@@ -127,7 +130,14 @@ public class DialogueUI : MonoBehaviour
             return;
         }
 
-        if (!autoAdvance || isTyping || (voiceSource != null && voiceSource.isPlaying)) return;
+        if (!autoAdvance) return;
+
+        if (waitForCurrentVoice)
+        {
+            if (voiceSource != null && voiceSource.isPlaying) return;
+            if (isTyping) CompleteCurrentLineInstantly();
+        }
+        else if (isTyping) return;
         autoAdvanceHold -= Time.unscaledDeltaTime;
         if (autoAdvanceHold <= 0f) AdvanceDialogue();
     }
@@ -324,7 +334,9 @@ public class DialogueUI : MonoBehaviour
 
     private void ShowLine(DialogueLine line)
     {
-        autoAdvanceHold = Mathf.Max(2.6f, line.minimumReadHold);
+        waitForCurrentVoice = line.voiceClip != null;
+        autoAdvanceHold = waitForCurrentVoice ? VoicedLineHold :
+            (line.minimumReadHold > 0f ? line.minimumReadHold : DefaultSilentLineHold);
         if (speakerNameText != null)
             speakerNameText.text = line.speakerName;
 

@@ -24,7 +24,7 @@ public class DialogueLine
 
     public DialogueSpeakerSide side;
 
-    [Min(0f), Tooltip("Minimum time in seconds to hold the fully revealed line before auto-advancing.")]
+    [Min(0f), Tooltip("Hold time after revealing an unvoiced line before auto-advancing. Zero uses the default.")]
     public float minimumReadHold;
     public DialoguePause[] pauses;
 

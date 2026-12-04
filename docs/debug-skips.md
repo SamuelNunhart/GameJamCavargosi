@@ -8,13 +8,13 @@ These controls are for Unity Editor Play Mode only. They are excluded from all p
 - **F8**: unlock all active interactions belonging to the current story, including shared doors.
 - **F9**: capture a sink aim report in Demo Burzon. With the Game view focused, aim where the prompt fails and press F9 before pausing. Read the `[Sink aim]` entry in the Console. The Scene view also shows the aim ray in green if the sink accepted it or red if it missed.
 - **Tools > The Visitor > Debug**: choose a specific unlock: window, puzzle, door, or family minigame. Use the menu if the keyboard layout or laptop intercepts F7/F8.
-- **Backtick (`)**: skip Father's Day 1 cutscene to the Day 2 conversation. The skip uses one beer in Demo Burzon's revised cutscene and two in the shared Game scene's current opening. In Demo Burzon, press it again during free play to advance one day without completing a task. Day 4 still triggers the power outage. On Day 5 the shortcut plays the ending cutscene and returns to the menu without marking the chapter complete. In Arthur's story, the same key completes the open window or family minigame or finishes the current phone interruption. Inspect Arthur's corresponding component for its serialized key override.
+- **Backtick (`)**: skip Father's Day 1 cutscene to the Day 2 conversation. The skip deducts the one beer Father takes from the fridge during the opening. In Demo Burzon, press it again during free play to advance one day without completing a task. Day 4 still triggers the power outage. On Day 5 the shortcut plays the ending cutscene and returns to the menu without marking the chapter complete. In Arthur's story, the same key completes the open window or family minigame or finishes the current phone interruption. Inspect Arthur's corresponding component for its serialized key override.
 
 To test Arthur's door: finish the opening conversations with F7, wait for the intro transition, then choose **Unlock door (bypass puzzle)** or press F8. Walk through the door normally. The puzzle remains unsolved, and the door's normal dialogue/progression runs when triggered.
 
 Unlock commands refuse to run during dialogue, the intro, settings, an open minigame, or a view transition. Close/finish the current section first. Unlocking does not complete tasks, replay consumed triggers, reset one-shot interactions, teleport the player, activate disabled objects, or change the active story. A later authored sequence may apply its own gates again; these commands are for testing interactions, not for validating the complete progression path.
 
-Open Demo Burzon directly in Play Mode to test Father’s revised opening. The chapter menu continues to load the shared Game scene. To test Arthur, open Game directly or choose Arthur from the chapter menu. The father fridge has no progression gate to bypass yet.
+Open Demo Burzon directly in Play Mode or choose Father from the chapter menu to test his opening in Game. To test Arthur, open Game directly or choose Arthur from the chapter menu. The father fridge has no progression gate to bypass yet.
 
 ## Removal checklist before finishing the game
 

@@ -35,9 +35,12 @@ public sealed class FatherBlackout : MonoBehaviour
     [SerializeField] private CircuitLight[] outageLights = System.Array.Empty<CircuitLight>();
     [SerializeField] private DialogueData powerOutageDialogue;
     [SerializeField] private Renderer powerRoomDoor;
+    [SerializeField] private bool allowEarlyFuseControl;
+    [SerializeField] private bool useBlackoutFall;
     [Header("End of day")]
     [SerializeField] private Renderer sleepDoor;
     [SerializeField] private Renderer sleepDoorBacking;
+    [SerializeField] private bool allowSleepingWithoutWork;
     [SerializeField] private DialogueData timeToSleepDialogue;
     [SerializeField] private DialogueData[] sleepReminderVariations = System.Array.Empty<DialogueData>();
     [SerializeField] private DialogueData dishesReminderDialogue;
@@ -68,6 +71,8 @@ public sealed class FatherBlackout : MonoBehaviour
     private DialogueUI openingDialogueUI;
     private bool[] lightsBeforeOutage;
     private Light outageFill;
+    private Circuit poweredCircuits = Circuit.All;
+    private bool announcePowerOutage;
     private bool powerRoomDoorTargetOpen;
     private float powerRoomDoorProgress;
     private Pose closedPowerRoomDoorPose;
@@ -76,6 +81,7 @@ public sealed class FatherBlackout : MonoBehaviour
     private Vector3? workFinishedPosition;
     private int sleepReminderIndex;
     private bool waitingForDishes;
+    private int dishesReminderEndedFrame = -1;
     private float idleSeconds;
     private bool taskNoteHintSeen;
     private bool drankDuringPlayableDays;
@@ -83,6 +89,10 @@ public sealed class FatherBlackout : MonoBehaviour
     public int Day { get; private set; } = 1;
     internal bool ReadyToSleep { get; private set; }
     internal bool HasFinishedMainJob => ReadyToSleep || waitingForDishes;
+    internal bool DishesReminderEndedThisFrame => dishesReminderEndedFrame == Time.frameCount;
+    internal bool CanUseFuseBoxBeforeOutage => allowEarlyFuseControl && Day > 1 && Day < PowerOutageDay;
+    private bool CanGoToSleep => sleepDoor != null && Day > 1 &&
+        (ReadyToSleep || allowSleepingWithoutWork);
     public int DaysRemaining => FinalDay - Day + 1;
     internal FatherOpeningPresentation WorkPresentation => scriptedOpening;
 
@@ -420,7 +430,7 @@ public sealed class FatherBlackout : MonoBehaviour
 
         controlLocker.AcquireLock();
         if (sinkRepair != null) sinkRepair.InterruptRepair();
-        sequence = StartCoroutine(BlackOut(1.8f));
+        sequence = StartCoroutine(BlackOut(useBlackoutFall ? .75f : 1.8f));
     }
 
     private void OnWorkCompleted()
@@ -435,6 +445,7 @@ public sealed class FatherBlackout : MonoBehaviour
             if (waitingForDishes)
             {
                 DialogueUI.Instance?.StartDialogue(new DialogueRequest(dishesReminderDialogue,
+                    onFinished: () => dishesReminderEndedFrame = Time.frameCount,
                     autoAdvance: true, allowManualAdvance: true));
                 return;
             }
@@ -457,10 +468,14 @@ public sealed class FatherBlackout : MonoBehaviour
         caption.text = string.Empty;
         overlay.alpha = 0f;
         overlay.gameObject.SetActive(true);
-        yield return Fade(0f, 1f, .65f);
-
-        if (!scriptedNight) caption.text = "I drank too much.";
-        yield return WaitForBlackoutBeat(1.8f);
+        if (useBlackoutFall && Day > 1 && !scriptedNight)
+            yield return FallIntoBlackout();
+        else
+        {
+            yield return Fade(0f, 1f, .65f);
+            if (!scriptedNight) caption.text = "I drank too much.";
+            yield return WaitForBlackoutBeat(1.8f);
+        }
 
         bool openingBlackout = Day == 1;
         if (!TryAdvanceDay())
@@ -495,8 +510,44 @@ public sealed class FatherBlackout : MonoBehaviour
             yield return null;
         }
 
-        if (Day == PowerOutageDay) yield return PlayOpeningDialogue(powerOutageDialogue);
+        if (announcePowerOutage) yield return PlayOpeningDialogue(powerOutageDialogue);
         FinishWakeup(openingBlackout);
+    }
+
+    private IEnumerator FallIntoBlackout()
+    {
+        Pose rest = new Pose(view.localPosition, view.localRotation);
+        const float duration = 1.35f;
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            float sag = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.12f, .96f, elapsed / duration));
+            view.SetLocalPositionAndRotation(rest.position + new Vector3(.045f, -.55f, .08f) * sag,
+                rest.rotation * Quaternion.Euler(13f * sag, 0f, -12f * sag));
+            overlay.alpha = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(.23f, duration, elapsed));
+            yield return null;
+        }
+        overlay.alpha = 1f;
+        view.SetLocalPositionAndRotation(rest.position, rest.rotation);
+
+        yield return WaitForBlackoutBeat(.32f);
+        caption.alpha = 0f;
+        caption.text = "I drank too much.";
+        yield return FadeBlackoutCaption(0f, 1f, .45f);
+        yield return WaitForBlackoutBeat(1.3f);
+        yield return FadeBlackoutCaption(1f, 0f, .45f);
+        caption.text = string.Empty;
+        caption.alpha = 1f;
+        yield return WaitForBlackoutBeat(.28f);
+    }
+
+    private IEnumerator FadeBlackoutCaption(float from, float to, float duration)
+    {
+        for (float elapsed = 0f; elapsed < duration && StepTime != float.MaxValue; elapsed += StepTime)
+        {
+            caption.alpha = Mathf.SmoothStep(from, to, elapsed / duration);
+            yield return null;
+        }
+        caption.alpha = to;
     }
 
     private IEnumerator ShowNextDay(bool wakeAtStart = false, bool recordCompletion = true)
@@ -514,7 +565,7 @@ public sealed class FatherBlackout : MonoBehaviour
         if (wakeAtStart) ReturnToStartingView();
         yield return ShowDayCard();
         yield return Fade(1f, 0f, .7f);
-        if (Day == PowerOutageDay) yield return PlayOpeningDialogue(powerOutageDialogue);
+        if (announcePowerOutage) yield return PlayOpeningDialogue(powerOutageDialogue);
         EndSequence();
     }
 
@@ -548,13 +599,16 @@ public sealed class FatherBlackout : MonoBehaviour
         if (Day >= FinalDay) return false;
 
         Day++;
+        announcePowerOutage = false;
         if (fridge != null) fridge.SetDrunkenness(0);
         if (scriptedOpening != null) scriptedOpening.ClearVision();
         if (Day == PowerOutageDay && sinkRepair != null && sinkRepair.HasChapterJobs)
         {
+            announcePowerOutage = poweredCircuits != Circuit.None;
             sinkRepair.AddPowerTask();
-            BeginPowerOutage();
+            SetPoweredCircuits(Circuit.None);
         }
+        sinkRepair?.UpdatePowerChecklist(poweredCircuits, startOfDay: true);
         UpdateDayCounter();
         return true;
     }
@@ -593,7 +647,8 @@ public sealed class FatherBlackout : MonoBehaviour
 
     internal void SetPoweredCircuits(Circuit circuits)
     {
-        if (lightsBeforeOutage == null) return;
+        CapturePowerBaseline();
+        poweredCircuits = circuits;
         for (int i = 0; i < outageLights.Length; i++)
         {
             CircuitLight entry = outageLights[i];
@@ -604,9 +659,10 @@ public sealed class FatherBlackout : MonoBehaviour
         bool kitchenPowered = (circuits & Circuit.Kitchen) != 0;
         scriptedOpening?.SetSinkLighting(kitchenPowered);
         if (fridge != null) fridge.SetKitchenPower(kitchenPowered);
+        sinkRepair?.UpdatePowerChecklist(circuits, startOfDay: false);
     }
 
-    private void BeginPowerOutage()
+    private void CapturePowerBaseline()
     {
         if (lightsBeforeOutage != null) return;
         lightsBeforeOutage = new bool[outageLights.Length];
@@ -622,7 +678,6 @@ public sealed class FatherBlackout : MonoBehaviour
         outageFill.type = LightType.Directional;
         outageFill.color = new Color(.63f, .73f, .90f);
         outageFill.intensity = .18f;
-        SetPoweredCircuits(Circuit.None);
     }
 
     private void LateUpdate()
@@ -647,12 +702,12 @@ public sealed class FatherBlackout : MonoBehaviour
         bool wantsPowerRoom = false;
         if (canInteract && InteractionAim.TryCreate(playerRig, 2f, out InteractionAim aim))
         {
-            wantsSleep = ReadyToSleep && IsAimingAtSleepDoor(aim);
+            wantsSleep = CanGoToSleep && IsAimingAtSleepDoor(aim);
             wantsPowerRoom = powerRoomDoor != null && aim.Sees(powerRoomDoor.transform);
         }
 
         ui.SetPromptVisible(this, wantsSleep || wantsPowerRoom,
-            wantsSleep ? "E - Go to sleep" :
+            wantsSleep ? (ReadyToSleep ? "E - Go to sleep" : "E - Sleep and end the day") :
             powerRoomDoorTargetOpen ? "E - Close the power room" : "E - Open the power room");
         if ((!wantsSleep && !wantsPowerRoom) || !Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape))
             return;
@@ -712,6 +767,7 @@ public sealed class FatherBlackout : MonoBehaviour
 
     private void GoToSleep()
     {
+        if (!CanGoToSleep) return;
         controlLocker.AcquireLock();
         sequence = StartCoroutine(ShowNextDay(wakeAtStart: true));
     }
@@ -773,6 +829,7 @@ public sealed class FatherBlackout : MonoBehaviour
         for (int i = 0; i < outageLights.Length; i++)
             if (outageLights[i].light != null) outageLights[i].light.enabled = lightsBeforeOutage[i];
         lightsBeforeOutage = null;
+        poweredCircuits = Circuit.All;
         if (outageFill != null)
         {
             outageFill.enabled = false;

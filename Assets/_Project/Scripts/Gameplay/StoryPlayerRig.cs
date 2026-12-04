@@ -10,6 +10,7 @@ public sealed class StoryPlayerRig : MonoBehaviour
     public static StoryPlayerRig Instance { get; private set; }
     [SerializeField] private PlayerControlLocker controlLocker;
     [SerializeField] private Camera gameplayCamera;
+    [SerializeField] private bool showLeaveGameInSettings;
     [SerializeField] private GameObject aimingDot;
     [SerializeField] private Transform spawnPoint;
     [SerializeField] private Camera[] managedCameras;
@@ -21,6 +22,7 @@ public sealed class StoryPlayerRig : MonoBehaviour
     private Pose startingPose;
     public Camera ActiveCamera { get; private set; }
     public Camera GameplayCamera => gameplayCamera;
+    internal bool ShowLeaveGameInSettings => showLeaveGameInSettings;
     internal bool IsFinishingBeer { get; set; }
     public bool CanInteract => !IsFinishingBeer && !controlLocker.IsLocked && !AudioSettingsOverlay.IsOpen;
     internal bool UsesCenteredInteractions => aimingDot != null;

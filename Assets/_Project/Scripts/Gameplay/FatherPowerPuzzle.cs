@@ -35,6 +35,7 @@ internal sealed class FatherPowerPuzzle
     private readonly GameObject overlay;
     private readonly Route[] routes = new Route[Circuits.Length];
     private readonly Route[] testedRoutes = new Route[Circuits.Length];
+    private readonly Route[] preOutageRoutes = { Route.A, Route.B, Route.A, Route.A, Route.B };
     private readonly Image[] rows = new Image[Circuits.Length];
     private readonly TMP_Text[] routeLabels = new TMP_Text[Circuits.Length];
     private readonly TMP_Text feedA;
@@ -46,6 +47,7 @@ internal sealed class FatherPowerPuzzle
     private Circuit poweredCircuits;
     private Circuit requiredCircuits;
     private bool revisiting;
+    private bool beforeOutage;
 
     internal FatherPowerPuzzle(Scene scene)
     {
@@ -84,14 +86,15 @@ internal sealed class FatherPowerPuzzle
         }
 
         status = AddLabel(panel.transform, string.Empty, 19f, new Vector2(-287f, -158f), new Vector2(574f, 30f));
-        AddLabel(panel.transform, "W/S Select   ·   A/D Route   ·   E Cycle   ·   Space Test   ·   Q Leave",
+        AddLabel(panel.transform, "W/S Select   ·   E Cycle   ·   Q Leave",
             17f, new Vector2(-287f, -196f), new Vector2(574f, 29f)).color = Muted;
         Hide();
     }
 
-    internal void Open(int beersDrunk, bool resume)
+    internal void Open(int beersDrunk, bool resume, bool beforeOutage = false)
     {
-        Route[] initialRoutes = resume ? testedRoutes :
+        this.beforeOutage = beforeOutage;
+        Route[] initialRoutes = beforeOutage ? preOutageRoutes : resume ? testedRoutes :
             StartingRoutes[Mathf.Clamp(beersDrunk, 0, StartingRoutes.Length - 1)];
         initialRoutes.CopyTo(routes, 0);
         selection = 0;
@@ -107,30 +110,33 @@ internal sealed class FatherPowerPuzzle
         RefreshPanel();
     }
 
-    internal bool TryHandleTest(out Circuit circuits)
+    internal bool TryHandlePowerChange(out Circuit circuits)
     {
         circuits = Circuit.None;
-        if (Input.GetKeyDown(KeyCode.Space))
-        {
-            circuits = TestCircuit();
-            return true;
-        }
-
         int previous = selection;
-        Route previousRoute = routes[selection];
         if (Input.GetKeyDown(KeyCode.W) || Input.GetKeyDown(KeyCode.UpArrow))
             selection = (selection + routes.Length - 1) % routes.Length;
         else if (Input.GetKeyDown(KeyCode.S) || Input.GetKeyDown(KeyCode.DownArrow))
             selection = (selection + 1) % routes.Length;
-        else if (Input.GetKeyDown(KeyCode.A) || Input.GetKeyDown(KeyCode.LeftArrow))
-            routes[selection] = Route.A;
-        else if (Input.GetKeyDown(KeyCode.D) || Input.GetKeyDown(KeyCode.RightArrow))
-            routes[selection] = Route.B;
         else if (Input.GetKeyDown(KeyCode.E))
-            routes[selection] = (Route)(((int)previousRoute + 1) % 3);
+        {
+            circuits = CycleSelectedRoute();
+            return true;
+        }
 
-        if (selection != previous || routes[selection] != previousRoute) RefreshPanel();
+        if (selection != previous)
+        {
+            rows[previous].color = Rail;
+            rows[selection].color = Selected;
+        }
         return false;
+    }
+
+    private Circuit CycleSelectedRoute()
+    {
+        routes[selection] = (Route)(((int)routes[selection] + 1) % 3);
+        RefreshPanel();
+        return EvaluateRoutes();
     }
 
     private void RefreshPanel()
@@ -150,7 +156,8 @@ internal sealed class FatherPowerPuzzle
 
         SetMeter(feedA, "A", loadA, CapacityA);
         SetMeter(feedB, "B", loadB, CapacityB);
-        status.text = revisiting ? "Space applies the selected circuits." : requiredCircuits switch
+        status.text = beforeOutage || revisiting ? "Switches change the house power immediately." :
+            requiredCircuits switch
         {
             Circuit.All => "Bring all five circuits online.",
             Circuit.All & ~Circuit.Hall => "You can leave the hall off.",
@@ -167,15 +174,21 @@ internal sealed class FatherPowerPuzzle
         meter.color = overload ? Fault : Ink;
     }
 
-    private Circuit TestCircuit()
+    private Circuit EvaluateRoutes()
     {
-        routes.CopyTo(testedRoutes, 0);
-        string fault = routes[KitchenIndex] != Route.B ? "Kitchen must use Feed B."
+        if (!beforeOutage) routes.CopyTo(testedRoutes, 0);
+        bool kitchenMiswired = routes[KitchenIndex] == Route.A ||
+            (!beforeOutage && routes[KitchenIndex] == Route.Off);
+        string fault = kitchenMiswired ? "Kitchen must use Feed B."
             : loadA > CapacityA || loadB > CapacityB ? "A feed is overloaded. Move a circuit."
-            : !revisiting && (poweredCircuits & requiredCircuits) != requiredCircuits
+            : !beforeOutage && !revisiting && (poweredCircuits & requiredCircuits) != requiredCircuits
                 ? "The circuits needed for this repair are still off." : null;
-        status.text = fault ?? (poweredCircuits == Circuit.All ? "All circuits restored." :
-            "Power is back. The circuits marked OFF stay dark.");
+        if (beforeOutage)
+            status.text = fault != null ? fault + " Breaker tripped." :
+                poweredCircuits == Circuit.All ? "All circuits powered." : "Circuits marked OFF have no power.";
+        else
+            status.text = fault ?? (poweredCircuits == Circuit.All ? "All circuits restored." :
+                "Power is back. The circuits marked OFF stay dark.");
         status.color = fault == null ? Ready : Fault;
         return fault == null ? poweredCircuits : Circuit.None;
     }
@@ -188,8 +201,10 @@ internal sealed class FatherPowerPuzzle
 
     internal void Hide()
     {
-        if (overlay != null)
-            overlay.SetActive(false);
+        if (overlay == null || !overlay.activeSelf) return;
+
+        if (beforeOutage) routes.CopyTo(preOutageRoutes, 0);
+        overlay.SetActive(false);
     }
     internal void Destroy() => Object.Destroy(overlay);
 

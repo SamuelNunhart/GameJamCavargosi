@@ -48,7 +48,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
     private const float BikeSuccessFeedbackTime = 0.8f;
     private const int MaxPowerNotes = 3;
     private const string PartialPowerNote = "Some rooms are still dark.";
-    private const string OutageNote = "Power went out again.";
+    private const string OutageNote = "The power is out.";
     private const float SoberHalfWidth = .0306667f;
     private const float SoberSweepSpeed = 1.584f;
     private static readonly float[] TargetCenters = { .5f, .67f, .36f, .57f, .43f, .63f };
@@ -176,14 +176,16 @@ public sealed class FatherSinkRepair : MonoBehaviour
         bool available = GetResult(job) == RepairResult.Unfinished;
         bool workFinished = chapter != null && chapter.HasFinishedMainJob;
         bool canInspect = !available && job == Job.Bike && bikePuzzle != null;
+        bool canUseFusesEarly = job == Job.Power && chapter != null && chapter.CanUseFuseBoxBeforeOutage;
         bool canReturnToFuses = job == Job.Power && powerWasRestored;
         ui.SetPromptVisible(this, true, canInspect ? "E - Spin the wheel" :
-            canReturnToFuses ? "E - Use the fuse box" : !available ? ResultText(job) :
+            (canUseFusesEarly || canReturnToFuses) ? "E - Use the fuse box" : !available ? ResultText(job) :
             workFinished && job != Job.Dishes ? (chapter.ReadyToSleep ? "Work is done for today." : "Finish the dishes first.") :
             $"E - {JobName(job)}");
         if (!Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape)) return;
+        if (job == Job.Dishes && chapter != null && chapter.DishesReminderEndedThisFrame) return;
         if (canInspect) BeginBikeInspection();
-        else if (canReturnToFuses || (available && (!workFinished || job == Job.Dishes))) BeginRepair(job);
+        else if (canUseFusesEarly || canReturnToFuses || (available && (!workFinished || job == Job.Dishes))) BeginRepair(job);
     }
 
     private void LeaveSinkWork()
@@ -217,7 +219,8 @@ public sealed class FatherSinkRepair : MonoBehaviour
         if (AimHitsSink(aim)) return true;
         foreach (JobStation station in extraStations)
         {
-            if (station.job == Job.Power && (chapter == null || chapter.Day < FatherBlackout.PowerOutageDay)) continue;
+            if (station.job == Job.Power && (chapter == null ||
+                (chapter.Day < FatherBlackout.PowerOutageDay && !chapter.CanUseFuseBoxBeforeOutage))) continue;
             if (!aim.Sees(station.geometry) && !aim.HitsTrigger(station.target)) continue;
             job = station.job;
             return true;
@@ -263,7 +266,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         if (IsPowerJob)
         {
             powerPuzzle ??= new FatherPowerPuzzle(gameObject.scene);
-            powerPuzzle.Open(difficulty, resume: powerWasRestored);
+            powerPuzzle.Open(difficulty, resume: powerWasRestored, beforeOutage: chapter != null && chapter.CanUseFuseBoxBeforeOutage);
         }
         else if (IsBikeJob)
         {
@@ -376,7 +379,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
 
         if (IsPowerJob)
         {
-            if (powerPuzzle.TryHandleTest(out Circuit circuits)) HandlePowerTest(circuits);
+            if (powerPuzzle.TryHandlePowerChange(out Circuit circuits)) HandlePowerTest(circuits);
             return;
         }
         if (IsBikeJob)
@@ -459,7 +462,6 @@ public sealed class FatherSinkRepair : MonoBehaviour
         {
             powerWasRestored = true;
             if (powerTaskLine >= 0) appendedChecklistLines[powerTaskLine] = $"<s>{JobName(Job.Power)}</s>";
-            if (result == RepairResult.PowerPartial) pendingPartialPowerLine = AppendPowerNote(PartialPowerNote);
         }
         else if (HasChapterJobs)
         {
@@ -485,6 +487,12 @@ public sealed class FatherSinkRepair : MonoBehaviour
 
     private void HandlePowerTest(Circuit circuits)
     {
+        if (chapter != null && chapter.CanUseFuseBoxBeforeOutage)
+        {
+            chapter.SetPoweredCircuits(circuits);
+            return;
+        }
+
         if (powerWasRestored)
         {
             ApplyPowerTest(circuits);
@@ -507,17 +515,22 @@ public sealed class FatherSinkRepair : MonoBehaviour
         if (result == RepairResult.Unfinished)
         {
             CompletedJobs--;
-            pendingOutageLine = AppendPowerNote(OutageNote);
             powerPuzzle.ShowTrippedBreaker();
         }
-        else
-        {
-            if (previous == RepairResult.Unfinished) CompletedJobs++;
-            CrossOutPowerNote(ref pendingOutageLine, OutageNote);
-            if (result == RepairResult.Fixed) CrossOutPowerNote(ref pendingPartialPowerLine, PartialPowerNote);
-            else if (pendingPartialPowerLine < 0) pendingPartialPowerLine = AppendPowerNote(PartialPowerNote);
-        }
-        ChecklistRevision++;
+        else if (previous == RepairResult.Unfinished) CompletedJobs++;
+    }
+
+    internal void UpdatePowerChecklist(Circuit circuits, bool startOfDay)
+    {
+        if (circuits != Circuit.None) CrossOutPowerNote(ref pendingOutageLine, OutageNote);
+        if (circuits == Circuit.All) CrossOutPowerNote(ref pendingPartialPowerLine, PartialPowerNote);
+
+        if (!startOfDay) return;
+
+        if (circuits == Circuit.None && pendingOutageLine < 0 && (powerTaskLine < 0 || powerWasRestored))
+            pendingOutageLine = AppendPowerNote(OutageNote);
+        else if (circuits != Circuit.None && circuits != Circuit.All && pendingPartialPowerLine < 0)
+            pendingPartialPowerLine = AppendPowerNote(PartialPowerNote);
     }
 
     private int AppendPowerNote(string note)
@@ -526,6 +539,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         powerNotesWritten++;
         int index = appendedChecklistLines.Count;
         appendedChecklistLines.Add(SmallNote(note));
+        ChecklistRevision++;
         return index;
     }
 
@@ -534,6 +548,7 @@ public sealed class FatherSinkRepair : MonoBehaviour
         if (index < 0) return;
         appendedChecklistLines[index] = SmallNote($"<s>{note}</s>");
         index = -1;
+        ChecklistRevision++;
     }
 
     private static RepairResult PowerResult(Circuit circuits) => circuits switch
@@ -610,11 +625,10 @@ public sealed class FatherSinkRepair : MonoBehaviour
 
     internal void AddPowerTask()
     {
-        if (powerTaskLine >= 0) return;
+        if (powerTaskLine >= 0 || pendingOutageLine >= 0) return;
 
         powerTaskLine = appendedChecklistLines.Count;
         appendedChecklistLines.Add(JobName(Job.Power));
-        appendedChecklistLines.Add(SmallNote("Fuse box out back."));
         ChecklistRevision++;
     }
 

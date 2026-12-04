@@ -42,6 +42,11 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
     private Text masterValueLabel;
     private Text musicValueLabel;
     private Text sfxValueLabel;
+    private Button leaveGameButton;
+    private Text leaveGameLabel;
+    private Text leaveGameWarning;
+    private Text settingsFooter;
+    private bool confirmingLeave;
     private Font uiFont;
 
     private float sensitivity;
@@ -332,6 +337,7 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
         if (opening && !isVisible && EventSystem.current != null)
             previousSelection = EventSystem.current.currentSelectedGameObject;
         isVisible = opening;
+        RefreshLeaveGameOption();
         StoryPlayerRig.Instance?.SetSettingsOpen(isVisible);
         DialogueUI.Instance?.SetSettingsPaused(isVisible);
         canvas.enabled = true;
@@ -348,6 +354,32 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
         }
         UpdateCursorForCurrentState();
         if (instant) SnapPanelToTarget();
+    }
+
+    private void RefreshLeaveGameOption()
+    {
+        confirmingLeave = false;
+        leaveGameLabel.text = "Leave Game";
+        leaveGameWarning.gameObject.SetActive(false);
+        bool show = isVisible && StoryPlayerRig.Instance != null && StoryPlayerRig.Instance.ShowLeaveGameInSettings;
+        leaveGameButton.gameObject.SetActive(show);
+        settingsFooter.rectTransform.anchoredPosition = new Vector2(42f, show ? -814f : -776f);
+        UpdateControlNavigation(show ? controls.Count : controls.Count - 1);
+    }
+
+    private void RequestLeaveGame()
+    {
+        if (!isVisible || !leaveGameButton.gameObject.activeSelf) return;
+        if (!confirmingLeave)
+        {
+            confirmingLeave = true;
+            leaveGameLabel.text = "Confirm Exit";
+            leaveGameWarning.gameObject.SetActive(true);
+            return;
+        }
+
+        SetVisible(false, instant: true);
+        SceneManager.LoadScene("MainMenu");
     }
 
     private void AnimatePanel()
@@ -442,16 +474,25 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
         sfxValueLabel = SliderRow("Effects & voices", 565, sfxVolume, SetSfxVolume, out sfxSlider);
         ButtonAt("Restore defaults", 42, 690, 300, RestoreDefaults);
         ButtonAt("Close", 420, 690, 158, () => SetVisible(false));
-        TextAt("Saved automatically  /  Esc to close", panelTransform, 42, 776, 536, 32, 18);
-        for (int i = 0; i < controls.Count; i++)
-        {
-            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
-            nav.selectOnUp = controls[(i + controls.Count - 1) % controls.Count];
-            nav.selectOnDown = controls[(i + 1) % controls.Count];
-            controls[i].navigation = nav;
-        }
+        leaveGameButton = ButtonAt("Leave Game", 42, 752, 231, RequestLeaveGame);
+        leaveGameLabel = (Text)leaveGameButton.targetGraphic;
+        leaveGameWarning = TextAt("Return to the main menu?\nThis chapter's progress will be lost.",
+            panelTransform, 287, 758, 291, 46, 16);
+        settingsFooter = TextAt("Saved automatically  /  Esc to close", panelTransform, 42, 776, 536, 32, 18);
+        RefreshLeaveGameOption();
         SyncUiWithSettings();
         canvas.enabled = false;
+    }
+
+    private void UpdateControlNavigation(int count)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            Navigation nav = new Navigation { mode = Navigation.Mode.Explicit };
+            nav.selectOnUp = controls[(i + count - 1) % count];
+            nav.selectOnDown = controls[(i + 1) % count];
+            controls[i].navigation = nav;
+        }
     }
 
     private static RectTransform Rect(string name, Transform parent)
@@ -522,7 +563,7 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
         return number;
     }
 
-    private void ButtonAt(string label, float x, float y, float width, UnityEngine.Events.UnityAction action)
+    private Button ButtonAt(string label, float x, float y, float width, UnityEngine.Events.UnityAction action)
     {
         RectTransform rect = Rect(label, panelTransform);
         Place(rect, x, y, width, 58);
@@ -533,6 +574,7 @@ public sealed class AudioSettingsOverlay : MonoBehaviour
         button.colors = ControlColors();
         button.onClick.AddListener(action);
         controls.Add(button);
+        return button;
     }
 
     private static ColorBlock ControlColors()

@@ -148,7 +148,7 @@
 
 **FATHER:** I should do the dishes as well.
 
-> Gameplay note · The sleep door becomes available once Father finishes the dishes.
+> Gameplay note · To wash the dishes, look at the sink and press E after the reminder ends. Father can also go to sleep and leave them for another day. The sink stays repaired.
 
 ### Sleep reminder
 
@@ -168,11 +168,11 @@
 
 ## Cutscene 04 – Day 04
 
-*The lights go out at the start of the fourth day.*
+*The power fails at the start of Day 4. Father says this line if some lights were still on when the outage started.*
 
 **FATHER:** The lights are out. I should check the fuse box.
 
-> Gameplay note · The outage makes the power repair minigame available. Each room stays dark until Father restores its circuit. The outage happens on Day 4 even if Father lost an earlier day to a blackout. With one main task per day, a lost day leaves too little time to finish every task by Sunday.
+> Gameplay note · The outage makes the power repair minigame available. Each room stays dark until Father restores its circuit. Other unresolved power problems are added to the fridge list the next morning and crossed out when fixed. The outage happens on Day 4 even if Father lost an earlier day to a blackout. With one main task per day, a lost day leaves too little time to finish every task by Sunday.
 
 ## Endings
 

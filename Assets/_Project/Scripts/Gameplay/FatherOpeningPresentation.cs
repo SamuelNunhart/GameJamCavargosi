@@ -25,6 +25,8 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
     [SerializeField] private Material drinkPropMaterial;
     [SerializeField] private Transform fridgeVodkaBottle;
     [SerializeField] private Transform counterCup;
+    [SerializeField] private Mesh cleanPlateMesh;
+    [SerializeField] private Material cleanPlateMaterial;
     [SerializeField] private GameObject phonePrefab;
     [SerializeField] private DialogueData firstRepairReaction;
     [SerializeField] private DialogueData beforeShot;
@@ -314,9 +316,19 @@ internal sealed class FatherOpeningPresentation : MonoBehaviour
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) return;
         for (int i = 0; i < 3; i++)
         {
-            Transform plate = Cylinder(transform, "Clean plate", Vector3.zero, new Vector3(.21f, .007f, .21f),
-                new Color(.70f, .68f, .60f));
-            plate.position = counter.point + Vector3.up * (.009f + i * .013f);
+            if (cleanPlateMesh == null || cleanPlateMaterial == null)
+            {
+                Transform plate = Cylinder(transform, "Clean plate", Vector3.zero, new Vector3(.21f, .007f, .21f),
+                    new Color(.70f, .68f, .60f));
+                plate.position = counter.point + Vector3.up * (.009f + i * .013f);
+                continue;
+            }
+
+            var dish = new GameObject("Clean plate", typeof(MeshFilter), typeof(MeshRenderer));
+            dish.transform.SetParent(transform, false);
+            dish.transform.position = counter.point + new Vector3(i * .004f, .004f + i * .017f, i * .006f);
+            dish.GetComponent<MeshFilter>().sharedMesh = cleanPlateMesh;
+            dish.GetComponent<MeshRenderer>().sharedMaterial = cleanPlateMaterial;
         }
     }
 

@@ -91,7 +91,7 @@ public sealed class FatherBlackout : MonoBehaviour
     internal bool HasFinishedMainJob => ReadyToSleep || waitingForDishes;
     internal bool DishesReminderEndedThisFrame => dishesReminderEndedFrame == Time.frameCount;
     internal bool CanUseFuseBoxBeforeOutage => allowEarlyFuseControl && Day > 1 && Day < PowerOutageDay;
-    private bool CanGoToSleep => sleepDoor != null && Day > 1 &&
+    internal bool CanGoToSleep => sleepDoor != null && Day > 1 &&
         (ReadyToSleep || allowSleepingWithoutWork);
     public int DaysRemaining => FinalDay - Day + 1;
     internal FatherOpeningPresentation WorkPresentation => scriptedOpening;

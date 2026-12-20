@@ -37,7 +37,7 @@ Používané systémy: URP 14.0.11, TextMesh Pro 3.0.9 a UGUI 1.0.0. Ovládanie 
 
 Herné skripty sú v `Assets/_Project/Scripts`: `Core` obsahuje načítanie scén a služby, `Gameplay` sekvencie a interakcie, `Input` napríklad `NPCInteractable`, `UI` dialógy a menu, `pipes` potrubnú minihru. Pohyb a rozhliadanie sú v `Assets/_Project/ThirdParty/FurnishedCabin/Scripts/Player`.
 
-- `MainMenu`: výber príbehu, vstup do nastavení. `StorySelectionUI` má priradený `SceneLoader`, panel výberu a tlačidlá; `fatherSceneName` je serializované ako `Demo Burzon`.
+- `MainMenu`: výber príbehu, vstup do nastavení. `StorySelectionUI` má priradený `SceneLoader`, ktorý má `gameSceneName = Game` a `fatherSceneName = Demo Burzon`. Samostatná voľba epilógu je skrytá.
 - `Game`: pôvodný Arthurov príbeh so sekvenčnými controllermi a kamerovými prechodmi.
 - `Demo Burzon`: pracovná scéna otca. Má `StoryPlayerRig` so `story = Father`, priradený locker, gameplay kameru a spawn. `managedCameras` momentálne obsahuje jednu kameru.
 - `Pipes`: samostatná aditívne načítaná minihra. Pri samostatnom spustení nemá automaticky kontext návratu do príbehu.
@@ -48,7 +48,7 @@ Herné skripty sú v `Assets/_Project/Scripts`: `Core` obsahuje načítanie scé
 
 ![Navigácia scén](technical-assets/scene-navigation.png)
 
-`StorySelectionUI.PlayArthur()` volá `SceneLoader.LoadGameScene()`, ktorý používa serializované `gameSceneName = Game`. `PlayFather()` volá `LoadScene(fatherSceneName)`. `SceneLoader` používa synchrónne `SceneManager.LoadScene` v režime Single.
+`StorySelectionUI.PlayArthur()` volá `SceneLoader.LoadGameScene()`. `PlayFather()` volá `SceneLoader.LoadStory(StoryId.Father)`. `SceneLoader` vyberie cieľovú scénu podľa príbehu a použije synchrónne `SceneManager.LoadScene` v režime Single. Po Arthurovom závere hra načíta `MainMenu`.
 
 `GameBootstrap` je prázdny komponent. V rovnakom súbore je však funkčný `GameplayMusicController`. Ten a `AudioSettingsOverlay` sa vytvárajú automaticky cez `RuntimeInitializeOnLoadMethod(BeforeSceneLoad)` a prežívajú zmenu scén cez `DontDestroyOnLoad`. `DialogueUI` je naopak scénový singleton.
 

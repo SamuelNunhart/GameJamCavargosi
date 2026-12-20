@@ -269,8 +269,8 @@ public class OpeningGhostIntroController : MonoBehaviour
         if (puzzleEventDirector == null || !puzzleEventDirector.HasPlayedPuzzleIntro)
             sceneThreePuzzleDialogueTriggered = false;
 
-        if (!windowDialogueTriggered)
-            gatedWindowSequence?.SetInteractionEnabled(true);
+        if (!windowDialogueTriggered && gatedWindowSequence != null)
+            gatedWindowSequence.SetInteractionEnabled(true);
 
         if (sequenceFinished)
             return;

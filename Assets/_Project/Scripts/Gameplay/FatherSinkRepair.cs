@@ -180,12 +180,18 @@ public sealed class FatherSinkRepair : MonoBehaviour
         bool canReturnToFuses = job == Job.Power && powerWasRestored;
         ui.SetPromptVisible(this, true, canInspect ? "E - Spin the wheel" :
             (canUseFusesEarly || canReturnToFuses) ? "E - Use the fuse box" : !available ? ResultText(job) :
-            workFinished && job != Job.Dishes ? (chapter.ReadyToSleep ? "Work is done for today." : "Finish the dishes first.") :
+            workFinished && job != Job.Dishes ? WorkDonePrompt() :
             $"E - {JobName(job)}");
         if (!Input.GetKeyDown(KeyCode.E) || Input.GetKeyDown(KeyCode.Escape)) return;
         if (job == Job.Dishes && chapter != null && chapter.DishesReminderEndedThisFrame) return;
         if (canInspect) BeginBikeInspection();
         else if (canUseFusesEarly || canReturnToFuses || (available && (!workFinished || job == Job.Dishes))) BeginRepair(job);
+    }
+
+    private string WorkDonePrompt()
+    {
+        if (chapter.ReadyToSleep) return "Work is done for today.";
+        return chapter.CanGoToSleep ? "You can wash the dishes or go to bed." : "Finish the dishes first.";
     }
 
     private void LeaveSinkWork()

@@ -14,7 +14,7 @@ To test Arthur's door: finish the opening conversations with F7, wait for the in
 
 Unlock commands refuse to run during dialogue, the intro, settings, an open minigame, or a view transition. Close/finish the current section first. Unlocking does not complete tasks, replay consumed triggers, reset one-shot interactions, teleport the player, activate disabled objects, or change the active story. A later authored sequence may apply its own gates again; these commands are for testing interactions, not for validating the complete progression path.
 
-Open Demo Burzon directly in Play Mode or choose Father from the chapter menu to test his opening in Game. To test Arthur, open Game directly or choose Arthur from the chapter menu. The father fridge has no progression gate to bypass yet.
+Open Demo Burzon directly in Play Mode or choose Father from the chapter menu to test his opening. To test Arthur, open Game directly or choose Arthur from the chapter menu. The father fridge has no progression gate to bypass yet.
 
 ## Removal checklist before finishing the game
 

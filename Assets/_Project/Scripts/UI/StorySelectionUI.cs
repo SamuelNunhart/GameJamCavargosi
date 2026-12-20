@@ -46,7 +46,7 @@ public sealed class StorySelectionUI : MonoBehaviour
         sceneLoader.LoadGameScene();
     }
 
-    /// <summary>Load Father's chapter in the shared gameplay scene.</summary>
+    /// <summary>Start Father's chapter unless it has been completed.</summary>
     public void PlayFather()
     {
         if (StoryChapterProgress.IsCompleted(StoryId.Father)) return;

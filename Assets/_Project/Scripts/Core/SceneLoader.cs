@@ -4,6 +4,7 @@ using UnityEngine.SceneManagement;
 public class SceneLoader : MonoBehaviour
 {
     [SerializeField] private string gameSceneName = "Game";
+    [SerializeField] private string fatherSceneName;
 
     public void LoadGameScene()
     {
@@ -12,8 +13,11 @@ public class SceneLoader : MonoBehaviour
 
     internal void LoadStory(StoryId story)
     {
+        string sceneName = story == StoryId.Father && !string.IsNullOrWhiteSpace(fatherSceneName)
+            ? fatherSceneName
+            : gameSceneName;
         ChapterSceneSetup.SelectNextStory(story);
-        LoadScene(gameSceneName);
+        LoadScene(sceneName);
     }
 
     public void LoadScene(string sceneName)

@@ -329,6 +329,8 @@ public class FamilyMinigamePlaceholderController : MonoBehaviour
             onSequenceCompleted?.Invoke();
             ShowPrompt(false);
             DebugLog("Family minigame placeholder completed.");
+            if (playEndingFadeAfterCompletionDialogue)
+                SceneManager.LoadScene("MainMenu");
         }
         else
         {
@@ -476,8 +478,6 @@ public class FamilyMinigamePlaceholderController : MonoBehaviour
             SetEndingImageAlpha(0f);
             SetEndingQuestionAlpha(0f);
         }
-
-        QuitGame();
     }
 
     private IEnumerator MoveToView(Transform targetView)
@@ -909,15 +909,6 @@ public class FamilyMinigamePlaceholderController : MonoBehaviour
         Color color = endingQuestionColor;
         color.a *= Mathf.Clamp01(alpha);
         endingQuestionLabel.color = color;
-    }
-
-    private static void QuitGame()
-    {
-#if UNITY_EDITOR
-        UnityEditor.EditorApplication.isPlaying = false;
-#else
-        Application.Quit();
-#endif
     }
 
     private static void StretchFullScreen(RectTransform rectTransform)
